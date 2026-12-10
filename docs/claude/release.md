@@ -14,7 +14,7 @@
 | `v*` 태그 push | 위와 같고, **초안(draft)** 릴리스에 DMG 와 SHA-256 을 첨부 |
 
 - 러너는 `xcode-27`(Xcode 27.2), Tuist 는 `NotchButler/mise.toml` 의 버전을 쓴다.
-- 수동 실행 버튼은 워크플로 파일이 기본 브랜치(`main`)에 있어야 보인다.
+- 수동 실행 버튼은 워크플로 파일이 기본 브랜치(`develop`)에 있어야 보인다.
 
 ## secrets 등록 (처음 한 번)
 
