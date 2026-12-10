@@ -1,0 +1,55 @@
+import ProjectDescription
+
+/// 빌드 번호. 기본값 `1`, 바꿀 때는 `TUIST_BUILD_NUMBER=2 make generate`.
+private let buildNumber = Environment.buildNumber.getString(default: "1")
+
+/// 프로젝트 전역 빌드 설정
+///
+/// Tuist 는 매 generate 시 `.xcodeproj` 을 다시 만들므로 빌드 설정은 반드시 매니페스트에서 관리한다.
+///
+/// - `SWIFT_VERSION` 6: Swift 6 언어 모드(엄격 동시성 포함).
+/// - `ENABLE_HARDENED_RUNTIME` / `ENABLE_APP_SANDBOX`: DMG 직접 배포 + 다른 앱 창 목록 조회 때문에
+///   샌드박스는 끄고 Hardened Runtime 은 켠다(공증 필수 조건).
+/// - 서명: 이 맥 키체인의 `Developer ID Application` 인증서(팀 8B8B4462NV)로 수동 서명한다.
+///   프로비저닝 프로필이 필요한 권한(entitlement)을 쓰지 않으므로 Debug 도 같은 인증서로 서명한다.
+/// - Release 서명: 공증이 거절하는 `get-task-allow` 주입을 끄고(`CODE_SIGN_INJECT_BASE_ENTITLEMENTS`)
+///   보안 타임스탬프를 붙인다(`--timestamp`). `xcodebuild build` 는 둘 다 자동으로 해 주지 않는다.
+/// - `OTHER_SWIFT_FLAGS`(Debug): deprecated API 사용을 에러로 막는다. Release 는 제외.
+public let recommendedSettings: SettingsDictionary = [
+    "SWIFT_VERSION": "6.0",
+    "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+    "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+    "MARKETING_VERSION": "1.0.0",
+    "CURRENT_PROJECT_VERSION": .string(buildNumber),
+    "ENABLE_HARDENED_RUNTIME": "YES",
+    "ENABLE_APP_SANDBOX": "NO",
+    "DEVELOPMENT_TEAM": "8B8B4462NV",
+    "CODE_SIGN_STYLE": "Manual",
+    "CODE_SIGN_IDENTITY": "Developer ID Application",
+]
+
+/// 프로젝트 전역에 권장 빌드 설정을 적용한 Settings
+public let recommendedProjectSettings: Settings = .settings(
+    base: recommendedSettings,
+    debug: ["OTHER_SWIFT_FLAGS": "$(inherited) -Werror DeprecatedDeclaration"],
+    release: [
+        "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO",
+        "OTHER_CODE_SIGN_FLAGS": "$(inherited) --timestamp",
+    ]
+)
+
+/// 타깃 서명 설정
+///
+/// Tuist 는 macOS 타깃에 `CODE_SIGN_IDENTITY = "-"`(애드혹)를 타깃 수준으로 넣어 프로젝트 설정을 덮어쓴다.
+/// 앱과 테스트 번들을 같은 인증서로 서명해야 Hardened Runtime 의 라이브러리 검증을 통과한다.
+public let targetSigningSettings: Settings = .settings(
+    base: ["CODE_SIGN_IDENTITY": "Developer ID Application"]
+)
+
+/// 프로젝트 전역 옵션 — 개발 지역을 한국어로 고정한다.
+///
+/// Tuist 기본값은 `en`이라 시스템 제공 UI(정보 패널 등)가 영어로 표시된다.
+public let recommendedProjectOptions: Project.Options = .options(
+    defaultKnownRegions: ["ko", "en", "Base"],
+    developmentRegion: "ko"
+)
