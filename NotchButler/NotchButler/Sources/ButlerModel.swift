@@ -1,0 +1,193 @@
+//
+//  ButlerModel.swift
+//  NotchButler
+//
+//  Created by 제옹(euijjang97) on 12/10/26.
+//
+
+import AppKit
+import Observation
+import os
+
+/// 상태 머신을 실제 시간·입력·알림에 연결하고, 화면이 그릴 값을 내놓는다.
+@MainActor
+@Observable
+final class ButlerModel {
+
+    // MARK: - Property
+
+    private(set) var machine = ButlerStateMachine()
+    private(set) var isPaused = false
+    /// 평소 눈 깜빡임
+    private(set) var isBlinking = false
+    /// 꼬리 흔들기 프레임
+    private(set) var tailFrame = 0
+    /// 움직임이 없는 동안 화면 갱신 시계를 멈춰 CPU 를 아낀다.
+    private(set) var isClockPaused = true
+
+    private(set) var character: ButlerCharacter
+    /// 지금 캐릭터의 털색. 캐릭터마다 따로 기억한다.
+    private(set) var furColor: FurColor
+
+    /// 상태가 바뀔 때 창이 클릭 영역을 다시 잡도록 알린다.
+    @ObservationIgnored var onStateChange: (() -> Void)?
+
+    @ObservationIgnored private let watcher = NotificationWatcher()
+    @ObservationIgnored private var pollingTask: Task<Void, Never>?
+    @ObservationIgnored private var idleAnimationTask: Task<Void, Never>?
+    @ObservationIgnored private var demoTask: Task<Void, Never>?
+    @ObservationIgnored private let logger = Logger(subsystem: "com.app.notchbutler", category: "butler")
+    @ObservationIgnored private let defaults: UserDefaults
+
+    private static let characterKey = "character"
+    /// 알림·입력 점검 주기. 4Hz 면 배너가 뜬 뒤 0.25초 안에 반응한다.
+    private static let pollInterval: Duration = .milliseconds(250)
+    /// 노치에서 미끄러져 나오는 동작이 끝날 때까지 시계를 더 돌리는 시간
+    private static let entranceDuration: TimeInterval = 0.4
+    /// 시연 peek 전에 메뉴가 닫히고 커서를 치울 시간
+    private static let demoDelay: Duration = .seconds(3)
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let character = defaults.string(forKey: Self.characterKey)
+            .flatMap(ButlerCharacter.init(rawValue:)) ?? .cat
+        self.character = character
+        furColor = Self.savedColor(for: character, in: defaults)
+    }
+
+    // MARK: - Function
+
+    func start() {
+        guard pollingTask == nil else { return }
+        machine = ButlerStateMachine()
+        watcher.reset()
+        // 켤 때마다(다시 부를 때도) 노치에서 나와 인사한다.
+        apply(.started, at: .now)
+        pollingTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.tick(now: .now)
+                try? await Task.sleep(for: Self.pollInterval, tolerance: .milliseconds(100))
+            }
+        }
+        idleAnimationTask = Task { [weak self] in
+            await self?.runIdleAnimations()
+        }
+    }
+
+    func togglePause() {
+        isPaused.toggle()
+        if isPaused {
+            pollingTask?.cancel()
+            idleAnimationTask?.cancel()
+            demoTask?.cancel()
+            pollingTask = nil
+            idleAnimationTask = nil
+            demoTask = nil
+            isClockPaused = true
+        } else {
+            start()
+        }
+        onStateChange?()
+    }
+
+    /// 3초 뒤 실제 알림과 같은 peek 을 보여 준다. 기다리는 동안 다시 부르면 처음부터 다시 센다.
+    func peekSoon() {
+        guard !isPaused else { return }
+        demoTask?.cancel()
+        demoTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.demoDelay)
+            guard !Task.isCancelled, let self, !self.isPaused else { return }
+            self.apply(.notificationArrived, at: .now)
+        }
+    }
+
+    /// 캐릭터를 바꾸면 노치의 모습이 바로 바뀌고, 숨김 중이 아니면 노치에서 나와 인사한다.
+    func select(_ character: ButlerCharacter) {
+        guard character != self.character else { return }
+        self.character = character
+        furColor = Self.savedColor(for: character, in: defaults)
+        defaults.set(character.rawValue, forKey: Self.characterKey)
+        guard !isPaused else { return }
+        apply(.started, at: .now)
+    }
+
+    func select(_ color: FurColor) {
+        furColor = color
+        defaults.set(color.id, forKey: Self.colorKey(for: character))
+    }
+
+    /// 캐릭터별로 저장된 털색. 캐릭터 고르기 칸의 얼굴 미리보기에도 쓴다.
+    func savedColor(for character: ButlerCharacter) -> FurColor {
+        character == self.character ? furColor : Self.savedColor(for: character, in: defaults)
+    }
+
+    /// 고양이는 캐릭터가 하나이던 때의 키(`furColor`)를 그대로 써서 예전 선택을 잃지 않는다.
+    static func colorKey(for character: ButlerCharacter) -> String {
+        character == .cat ? "furColor" : "furColor.\(character.rawValue)"
+    }
+
+    private static func savedColor(
+        for character: ButlerCharacter,
+        in defaults: UserDefaults
+    ) -> FurColor {
+        let colors = character.art.colors
+        let saved = defaults.string(forKey: colorKey(for: character))
+        return colors.first { $0.id == saved } ?? colors[0]
+    }
+
+    func poke() {
+        guard !isPaused else { return }
+        apply(.clicked, at: .now)
+    }
+
+    private func tick(now: Date) {
+        if watcher.poll() {
+            logger.info("알림 배너 감지 → peek")
+            apply(.notificationArrived, at: now)
+        }
+        // kCGAnyInputEventType: 키보드·마우스·트랙패드 어떤 입력이든 마지막 입력 뒤 경과 시간
+        let idleSeconds = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState,
+            eventType: CGEventType(rawValue: ~0)!
+        )
+        apply(.tick(idleSeconds: idleSeconds), at: now)
+    }
+
+    /// 상태가 실제로 바뀔 때만 관찰 값을 갱신해 불필요한 다시 그리기를 막는다.
+    private func apply(_ event: ButlerStateMachine.Event, at now: Date) {
+        var next = machine
+        next.handle(event, at: now)
+        if next != machine {
+            let stateChanged = next.state != machine.state
+            machine = next
+            if stateChanged {
+                logger.info("상태 전환: \(String(describing: next.state), privacy: .public)")
+                onStateChange?()
+            }
+        }
+        let settled = machine.state == .idle
+            && now.timeIntervalSince(machine.enteredAt) > Self.entranceDuration
+        if isClockPaused != settled {
+            isClockPaused = settled
+        }
+    }
+
+    /// 3~6초 간격으로 눈을 깜빡이고, 가끔 꼬리를 흔든다.
+    private func runIdleAnimations() async {
+        while !Task.isCancelled {
+            let wait = Double.random(in: 3...6)
+            try? await Task.sleep(for: .seconds(wait), tolerance: .milliseconds(300))
+            guard !Task.isCancelled, machine.state == .idle || machine.state == .peek else {
+                continue
+            }
+            isBlinking = true
+            try? await Task.sleep(for: .milliseconds(140))
+            isBlinking = false
+            guard machine.state == .idle, Int.random(in: 0..<3) == 0 else { continue }
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(220))
+                tailFrame += 1
+            }
+        }
+    }
+}
