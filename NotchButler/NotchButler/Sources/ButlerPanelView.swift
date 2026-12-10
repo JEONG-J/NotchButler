@@ -65,7 +65,7 @@ struct ButlerPanelView: View {
 
     private var characterGrid: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3),
+            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4),
             spacing: 6
         ) {
             ForEach(ButlerCharacter.allCases) { character in

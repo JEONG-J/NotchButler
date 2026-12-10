@@ -13,7 +13,7 @@
 |------|------|----------|
 | `NotchButlerApp.swift` | `@main` 앱(빈 `Settings` 장면), `AppDelegate`(모델·메뉴 소유, 창 생성·시작) | — |
 | `AppMenu.swift` | `NSStatusItem`(캐릭터를 따르는 아이콘, 숨김 중 빈 모양)과 `NSPopover`(`.transient`). 아이콘 클릭·캐릭터 우클릭이 같은 패널을 연다. 로그인 항목·정보 창 | — |
-| `ButlerPanelView.swift` | 패널 SwiftUI: 미리보기 무대, 캐릭터 3×2 칸, 털색, 알림 반응 칸, 동작 타일 | — |
+| `ButlerPanelView.swift` | 패널 SwiftUI: 미리보기 무대, 캐릭터 4×2 칸, 털색, 알림 반응 칸, 동작 타일 | — |
 | `ReactionStyle.swift` | 알림 반응 5종(이름·설명·패널 그림 순간) | 데이터 |
 | `ButlerModel.swift` | 상태 머신을 시간·입력·알림에 연결. 4Hz 폴링, 깜빡임·꼬리 타이머, 캐릭터·캐릭터별 털색·알림 반응 저장, 반응 예시(`preview(_:)`) | — |
 | `ButlerStateMachine.swift` | `idle`/`greet`/`peek`/`poke`/`sleep` 전이 규칙 | 순수 |
@@ -22,7 +22,7 @@
 | `ButlerWindowController.swift` | 투명 `NSPanel`, 클릭 통과 토글, 클릭 → poke, 화면 변경 시 재배치 | — |
 | `ButlerView.swift` | `TimelineView` + `Canvas` 로 상태별 한 프레임을 그림. 노치 아래 머리 키프레임은 순수 `PeekPose` | — |
 | `PixelSprite.swift` | 캐릭터 데이터를 자세 그리드(앉기·내밀기·발)로 조립, 하트·!·zZ, 색 팔레트, 그리기 | 그리드 순수 |
-| `Characters/` | `ButlerCharacter`(6종 이름·소개·아이콘)와 캐릭터별 `CharacterArt` 그리드·털색 | 데이터 |
+| `Characters/` | `ButlerCharacter`(8종 이름·소개·아이콘)와 캐릭터별 `CharacterArt` 그리드·털색 | 데이터 |
 
 ## 데이터 흐름
 
