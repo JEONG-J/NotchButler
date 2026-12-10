@@ -61,13 +61,13 @@ ln -s /Applications "$STAGE/Applications"
 mkdir "$STAGE/.background"
 cp "$ROOT/scripts/dmg/background.tiff" "$STAGE/.background/"
 rm -f "$DMG" "$RAW"
-diskutil image create from --format RAW --volumeName "$VOLNAME" "$STAGE" "$RAW"
+"$ROOT/scripts/dmg/create-image.sh" --format RAW --volumeName "$VOLNAME" "$STAGE" "$RAW"
 # 설치 창 배치 파일은 `scripts/dmg/layout.sh` 로 한 번 만든 것을 복사만 한다.
 # `create from <폴더>` 는 .DS_Store 를 빼고 담으므로 쓰기 가능한 이미지를 붙여 직접 넣는다.
 diskutil image attach --nobrowse --mountPoint "$MOUNT" "$RAW"
 cp "$ROOT/scripts/dmg/DS_Store" "$MOUNT/.DS_Store"
 diskutil eject "$MOUNT"
-diskutil image create from --format UDZO "$RAW" "$DMG"
+"$ROOT/scripts/dmg/create-image.sh" --format UDZO "$RAW" "$DMG"
 rm -rf "$STAGE" "$RAW"
 
 # 5. DMG 서명
