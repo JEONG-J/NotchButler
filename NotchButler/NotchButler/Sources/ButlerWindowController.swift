@@ -53,6 +53,7 @@ final class ButlerWindowController {
 
         installObservers()
         model.onStateChange = { [weak self] in self?.updateMouseHandling() }
+        menu.onPanelWindowChange = { [weak self] window in self?.raise(above: window) }
     }
 
     // MARK: - Function
@@ -115,6 +116,17 @@ final class ButlerWindowController {
             rect.origin.y = hostingView.bounds.height - rect.maxY
         }
         menu.showPanel(relativeTo: rect, of: hostingView)
+    }
+
+    /// 설정 패널이 열려 있으면 그보다 한 단계 위로 올려, 패널이 노치 아래 반응 자리를 덮어도
+    /// 예시가 보이게 한다. 패널이 닫히면 원래 레벨로 돌아간다.
+    private func raise(above window: NSWindow?) {
+        let base = NSWindow.Level.statusBar
+        guard let window, window.level >= base else {
+            panel.level = base
+            return
+        }
+        panel.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
     }
 
     /// 마우스가 고양이 위에 있을 때만 패널이 클릭을 받는다.

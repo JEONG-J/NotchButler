@@ -13,8 +13,9 @@
 |------|------|----------|
 | `NotchButlerApp.swift` | `@main` 앱(빈 `Settings` 장면), `AppDelegate`(모델·메뉴 소유, 창 생성·시작) | — |
 | `AppMenu.swift` | `NSStatusItem`(캐릭터를 따르는 아이콘, 숨김 중 빈 모양)과 `NSPopover`(`.transient`). 아이콘 클릭·캐릭터 우클릭이 같은 패널을 연다. 로그인 항목·정보 창 | — |
-| `ButlerPanelView.swift` | 패널 SwiftUI: 미리보기 무대, 캐릭터 3×2 칸, 털색, 동작 타일 | — |
-| `ButlerModel.swift` | 상태 머신을 시간·입력·알림에 연결. 4Hz 폴링, 깜빡임·꼬리 타이머, 캐릭터·캐릭터별 털색 저장 | — |
+| `ButlerPanelView.swift` | 패널 SwiftUI: 미리보기 무대, 캐릭터 3×2 칸, 털색, 알림 반응 칸, 동작 타일 | — |
+| `ReactionStyle.swift` | 알림 반응 5종(이름·설명·패널 그림 순간) | 데이터 |
+| `ButlerModel.swift` | 상태 머신을 시간·입력·알림에 연결. 4Hz 폴링, 깜빡임·꼬리 타이머, 캐릭터·캐릭터별 털색·알림 반응 저장, 반응 예시(`preview(_:)`) | — |
 | `ButlerStateMachine.swift` | `idle`/`greet`/`peek`/`poke`/`sleep` 전이 규칙 | 순수 |
 | `NotificationWatcher.swift` | `NotificationSnapshot`(창 목록 → 도착 판정, 순수) + 폴러 | 판정부 순수 |
 | `NotchGeometry.swift` | `NotchLayout` — 화면 값 → 노치·창·고양이 영역 좌표 | 순수 |
@@ -44,7 +45,7 @@ NSEvent 클릭(패널) ───────────────────
 |------|------|----|
 | `idle` | greet·peek·poke 종료, sleep 중 입력 | — |
 | `greet` | 시작·다시 부르기(`.started`) | 3초 뒤 `idle`. 알림·클릭이 오면 끊김 |
-| `peek` | 알림 도착(어느 상태에서든) | 3초 뒤 `idle`. peek 중 알림은 끝나는 시각만 연장 |
+| `peek` | 알림 도착·반응 예시(`.previewed`, 어느 상태에서든) | 3초 뒤 `idle`. peek 중 알림은 끝나는 시각만 연장, 예시는 처음부터 다시 |
 | `poke(fromPeek:)` | 클릭(어느 상태에서든) | 1.5초 뒤 `idle` |
 | `sleep` | `idle` 에서 입력 없이 180초 | 입력이 돌아오면 `idle` |
 
@@ -69,6 +70,10 @@ NSEvent 클릭(패널) ───────────────────
   커서가 `NotchLayout.catRect(for:)` 안에 있을 때만 `false` 로 바꾼다. 마우스 이벤트 전역 모니터는 권한이 필요 없다.
 - 패널 클릭은 로컬 모니터에서 `poke()` 로 바꾸고 이벤트를 소비한다. 우클릭·Control-클릭은 `AppMenu.showPanel(relativeTo:of:)` 로 캐릭터 왼쪽에 패널을 띄운다
   (`catRect` 는 위가 0 인 좌표라 뒤집어 넘긴다). 패널을 열 때 `NSApp.activate()` 로 첫 클릭·Esc 가 바로 먹게 한다.
+- 설정 패널이 열려 있는 동안 `AppMenu.onPanelWindowChange` 로 노치 창 레벨을 팝오버 창 레벨 + 1 로 올리고, 닫히면 `.statusBar` 로 되돌린다.
+  패널을 연 채 고른 알림 반응 예시가 팝오버에 가리지 않게 하기 위해서다.
+- 숨김 중 반응 예시는 상태 머신을 걸터앉은 상태로 되돌린 뒤 노치 안에서 시작하는 peek 만 그리고, 3초 뒤 시계를 다시 멈춘다.
+  숨김 중에는 클릭 통과가 그대로라 예시 머리를 눌러도 poke 가 되지 않는다.
 - transient 팝오버는 아이콘을 누르는 순간 먼저 닫히므로, 닫힌 지 0.3초 안의 아이콘 클릭은 다시 열지 않는다.
 - `NSApplication.didChangeScreenParametersNotification` 에서 `NotchLayout.current()` 를 다시 계산한다.
 

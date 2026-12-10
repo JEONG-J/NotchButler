@@ -22,6 +22,8 @@ final class AppMenu: NSObject, NSPopoverDelegate {
     /// transient 팝오버는 아이콘을 누르는 순간 먼저 닫힌다. 바로 뒤의 아이콘 클릭은 "닫기"로 본다.
     private var closedAt = Date.distantPast
     private let logger = Logger(subsystem: "com.app.notchbutler", category: "menu")
+    /// 패널 창이 뜨고(창) 닫힐 때(`nil`) 알린다. 노치 창이 패널 위로 올라가 예시를 가리지 않게 한다.
+    var onPanelWindowChange: ((NSWindow?) -> Void)?
 
     private static let reopenGuard: TimeInterval = 0.3
 
@@ -50,6 +52,7 @@ final class AppMenu: NSObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         closedAt = .now
         statusItem.button?.highlight(false)
+        onPanelWindowChange?(nil)
         // 닫힌 동안 미리보기 애니메이션이 돌지 않도록 내용을 내린다.
         popover.contentViewController = nil
     }
@@ -74,6 +77,7 @@ final class AppMenu: NSObject, NSPopoverDelegate {
         NSApp.activate()
         popover.show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
         content.view.window?.makeKey()
+        onPanelWindowChange?(content.view.window)
     }
 
     private var actions: PanelActions {
@@ -82,6 +86,10 @@ final class AppMenu: NSObject, NSPopoverDelegate {
                 // 패널이 닫혀야 노치 아래 연출이 가리지 않는다.
                 self?.popover.performClose(nil)
                 self?.model.peekSoon()
+            },
+            previewReaction: { [weak self] style in
+                // 패널은 열어 둔 채 노치에서 바로 예시를 보여 준다.
+                self?.model.preview(style)
             },
             togglePause: { [weak self] in
                 self?.model.togglePause()
