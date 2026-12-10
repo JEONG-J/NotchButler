@@ -28,6 +28,7 @@ struct ButlerView: View {
             tailFrame: reduceMotion ? 0 : model.tailFrame,
             art: model.character.art,
             furColor: model.furColor,
+            reactionStyle: model.reactionStyle,
             reduceMotion: reduceMotion,
             layout: layout
         )
@@ -65,8 +66,8 @@ fileprivate enum Constants {
 ///
 /// 시간표(12fps, `t` 는 노치로 미끄러지기 시작한 때부터)
 /// ① 0–0.25 걸터앉은 채 노치로 미끄러짐 ② 뜸 ③ 0.33–0.5 앞발이 노치 아래 변에 걸림
-/// ④ 0.5–0.83 머리가 튀어나옴(숨은 행 13→9→3→-1→0) ⑤ 0.83–1.33 놀람 + `!` (인사는 웃으며 손 흔들기)
-/// ⑥ 두리번(배너가 뜨는 오른쪽 먼저) ⑦ 남은 0.42초 머리 거두기(-1→7→13) ⑧ 남은 0.17초 앞발 거두기
+/// ④ 0.5–0.83 머리가 튀어나옴(숨은 행 13→9→3→-1→0) ⑤ 0.83– 반응 스타일별 핵심 동작
+/// (인사는 웃으며 손 흔들기) ⑦ 남은 0.42초 머리 거두기(-1→7→13) ⑧ 남은 0.17초 앞발 거두기
 struct PeekPose: Equatable {
 
     // MARK: - Property
@@ -83,6 +84,10 @@ struct PeekPose: Equatable {
     static let frame: TimeInterval = 1.0 / 12
     /// 앞발 그리드는 4행이고 0행이 노치 안이라, 3행 이상 숨으면 보이지 않는다.
     static let hiddenPaw = 3
+    /// 깜짝 점프 한 번(프레임마다 숨은 머리 행) — 살짝 웅크렸다 노치 쪽으로 뛰고 내려앉는다.
+    static let jumpRows = [0, -1, 1, 3, 3, 1, 0, -1, 0, 0]
+    /// 거꾸로 매달린 머리의 좌우 흔들림(0.17초마다 칸)
+    static let swingShifts = [0, 1, 1, 0, -1, -1]
 
     /// 걸터앉은 채 노치로 미끄러지는 진행률(0...1). `nil` 이면 노치 아래로 머리를 내민 자세다.
     var slide: CGFloat?
@@ -94,6 +99,11 @@ struct PeekPose: Equatable {
     var headShift = 0
     var showsExclamation = false
     var isReachingPaw = false
+    /// 머리 옆으로 든 오른 앞발이 바깥으로 벌어진 칸(0·1). `nil` 이면 평소처럼 노치에 걸친다.
+    var raisedPaw: Int?
+    /// 거꾸로 매달린 머리(나비넥타이가 위)
+    var isUpsideDown = false
+    var holdsLetter = false
     /// 핵심 컷(놀람) 전후로는 평소 깜빡임을 막는다.
     var allowsBlink = false
 
@@ -103,10 +113,12 @@ struct PeekPose: Equatable {
         elapsed: TimeInterval,
         remaining: TimeInterval,
         isGreeting: Bool,
+        style: ReactionStyle = .peek,
         startsInNotch: Bool,
         reduceMotion: Bool
     ) -> PeekPose {
         var pose = PeekPose()
+        let reaction: ReactionStyle? = isGreeting ? nil : style
         // 동작 줄이기면 앞발·머리가 한 번에 나와 핵심 컷부터 보여 준다.
         let skipped = reduceMotion ? frames(10) : startsInNotch ? frames(3) : 0
         let time = elapsed + skipped
@@ -116,33 +128,72 @@ struct PeekPose: Equatable {
             return pose
         }
         pose.hiddenPawRows = time < frames(4) ? hiddenPaw : time < frames(5) ? 2 : 0
+        pose.isUpsideDown = reaction == .hang
+        pose.holdsLetter = reaction == .letter
+        // 거꾸로 매달리면 맨 윗줄이 나비넥타이라 한 칸 더 내려와 자리 잡는다.
+        let rest = reaction == .hang ? -1 : 0
         if time >= frames(6) {
-            let popRows = [9, 3, -1, 0]
+            let popRows = [9, 3, rest - 1, rest]
             let step = Int((time - frames(6)) * 12)
-            pose.hiddenHeadRows = step < popRows.count ? popRows[step] : 0
+            pose.hiddenHeadRows = step < popRows.count ? popRows[step] : rest
         }
 
-        if isGreeting {
-            if time >= frames(26) {
+        // 핵심 컷이 시작된 뒤 경과 시간
+        let action = time - frames(10)
+        switch reaction {
+        case nil:
+            if action >= frames(16) {
                 pose.face = .sparkle
-            } else if time >= frames(10) {
+            } else if action >= 0 {
                 pose.face = .smiling
                 // 0.17초마다 평소 앞발과 뻗은 앞발을 번갈아(손 흔들기 4번)
-                pose.isReachingPaw = !reduceMotion && Int((time - frames(10)) * 6) % 2 == 1
+                pose.isReachingPaw = !reduceMotion && Int(action * 6) % 2 == 1
             }
-        } else if time >= frames(16) {
-            let look = reduceMotion ? 1 : lookDirection(after: time - frames(16))
-            pose.face = .look(look)
-            pose.headShift = reduceMotion ? 0 : look
-            pose.allowsBlink = true
-        } else if time >= frames(10) {
-            pose.face = .surprised
-            pose.showsExclamation = true
+        case .peek:
+            if action >= frames(6) {
+                let look = reduceMotion ? 1 : lookDirection(after: action - frames(6))
+                pose.face = .look(look)
+                pose.headShift = reduceMotion ? 0 : look
+                pose.allowsBlink = true
+            } else if action >= 0 {
+                pose.face = .surprised
+                pose.showsExclamation = true
+            }
+        case .jump:
+            if action >= 0 {
+                pose.face = .surprised
+                pose.showsExclamation = true
+                if !reduceMotion {
+                    pose.hiddenHeadRows = jumpRows[Int(action * 12) % jumpRows.count]
+                }
+            }
+        case .wave:
+            if action >= 0 {
+                pose.face = action < frames(16) ? .smiling : .sparkle
+                pose.raisedPaw = reduceMotion ? 0 : Int(action * 6) % 2
+            }
+        case .hang:
+            if action >= frames(6) {
+                pose.face = .smiling
+                if !reduceMotion {
+                    pose.headShift = swingShifts[Int((action - frames(6)) * 6) % swingShifts.count]
+                }
+            } else if action >= 0 {
+                pose.face = .look(0)
+            }
+        case .letter:
+            if action >= frames(8) {
+                pose.face = .sparkle
+            } else if action >= 0 {
+                // 배너가 뜨는 오른쪽을 보며 편지를 내민다.
+                pose.face = .look(1)
+            }
         }
 
         if !reduceMotion, let retract = retracting(remaining: remaining) {
             pose.hiddenHeadRows = retract.head
             pose.hiddenPawRows = retract.paw
+            pose.raisedPaw = nil
         }
         return pose
     }
@@ -172,8 +223,8 @@ struct PeekPose: Equatable {
     }
 }
 
-/// 한 프레임을 그리는 데 필요한 값 묶음
-private struct ButlerScene {
+/// 한 프레임을 그리는 데 필요한 값 묶음. 패널의 알림 반응 미리보기도 같은 그리기를 쓴다.
+struct ButlerScene {
 
     // MARK: - Property
 
@@ -183,13 +234,15 @@ private struct ButlerScene {
     let tailFrame: Int
     let art: CharacterArt
     let furColor: FurColor
+    let reactionStyle: ReactionStyle
     let reduceMotion: Bool
     let layout: NotchLayout
 
     // MARK: - Function
 
     func draw(in context: inout GraphicsContext, size: CGSize, now: Date) {
-        guard !isPaused else { return }
+        // 숨긴 동안에는 패널에서 누른 알림 반응 예시(peek)만 그린다.
+        guard !isPaused || machine.state == .peek else { return }
         let notch = layout.notchInPanel
         if layout.isFakeNotch {
             let pill = Path(roundedRect: notch, cornerRadius: notch.height / 2)
@@ -211,7 +264,9 @@ private struct ButlerScene {
                 elapsed: elapsed,
                 remaining: remaining,
                 isGreeting: isGreeting,
-                startsInNotch: isGreeting || machine.previousState.isInNotch,
+                style: reactionStyle,
+                // 숨긴 동안의 예시는 걸터앉은 모습 없이 노치 안에서 바로 나온다.
+                startsInNotch: isGreeting || isPaused || machine.previousState.isInNotch,
                 reduceMotion: reduceMotion
             )
             drawPeek(pose, in: &context)
@@ -259,9 +314,21 @@ private struct ButlerScene {
         case .sparkle:
             (eyes, mouthOpen) = (.sparkle, false)
         }
-        drawPaws(hiddenRows: pose.hiddenPawRows, reaching: pose.isReachingPaw, in: &context)
+        drawPaws(
+            hiddenRows: pose.hiddenPawRows,
+            reaching: pose.isReachingPaw,
+            raised: pose.raisedPaw,
+            in: &context
+        )
+        var sprite = PixelSprite.peek(art, eyes: eyes, mouthOpen: mouthOpen)
+        if pose.holdsLetter {
+            sprite = PixelSprite.holdingLetter(sprite)
+        }
+        if pose.isUpsideDown {
+            sprite.reverse()
+        }
         let head = drawPeekHead(
-            PixelSprite.peek(art, eyes: eyes, mouthOpen: mouthOpen),
+            sprite,
             hiddenRows: pose.hiddenHeadRows,
             shift: pose.headShift,
             in: &context
@@ -290,7 +357,7 @@ private struct ButlerScene {
         if fromPeek {
             pixel = layout.peekPixel
             let retract = reduceMotion ? nil : PeekPose.retracting(remaining: remaining)
-            drawPaws(hiddenRows: retract?.paw ?? 0, reaching: false, in: &context)
+            drawPaws(hiddenRows: retract?.paw ?? 0, reaching: false, raised: nil, in: &context)
             let head = drawPeekHead(
                 PixelSprite.peek(art, eyes: eyes, mouthOpen: surprised),
                 hiddenRows: retract?.head ?? 0,
@@ -384,13 +451,28 @@ private struct ButlerScene {
     }
 
     /// 노치 아래 변에 걸친 앞발 두 개. `hiddenRows` 만큼 노치 안으로 올라가 있다.
-    private func drawPaws(hiddenRows: Int, reaching: Bool, in context: inout GraphicsContext) {
+    /// `raised` 가 있으면 오른발은 머리 옆으로 들어 흔든다(칸만큼 바깥·위로).
+    private func drawPaws(
+        hiddenRows: Int,
+        reaching: Bool,
+        raised: Int?,
+        in context: inout GraphicsContext
+    ) {
         guard hiddenRows < PeekPose.hiddenPaw else { return }
         let pixel = layout.peekPixel
         let origin = layout.peekOrigin
         let top = origin.y - CGFloat(hiddenRows) * pixel
         let left = CGPoint(x: origin.x - 4 * pixel, y: top)
         PixelSprite.draw(PixelSprite.paw(art), at: left, pixel: pixel, fur: furColor, in: &context)
+        if let raised {
+            let lifted = CGPoint(
+                x: origin.x + CGFloat(PixelSprite.peekWidth + raised) * pixel,
+                y: origin.y + CGFloat(4 - raised) * pixel
+            )
+            let paw = PixelSprite.raisedPaw(art)
+            PixelSprite.draw(paw, at: lifted, pixel: pixel, fur: furColor, in: &context)
+            return
+        }
         // 손을 흔들 때는 오른발을 한 칸 바깥으로 뻗는다.
         let right = CGPoint(
             x: origin.x + CGFloat(PixelSprite.peekWidth + (reaching ? 1 : 0)) * pixel,

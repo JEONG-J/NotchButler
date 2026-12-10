@@ -28,6 +28,8 @@ final class ButlerModel {
     private(set) var character: ButlerCharacter
     /// 지금 캐릭터의 털색. 캐릭터마다 따로 기억한다.
     private(set) var furColor: FurColor
+    /// 알림이 왔을 때 보여 줄 반응
+    private(set) var reactionStyle: ReactionStyle
 
     /// 상태가 바뀔 때 창이 클릭 영역을 다시 잡도록 알린다.
     @ObservationIgnored var onStateChange: (() -> Void)?
@@ -40,6 +42,7 @@ final class ButlerModel {
     @ObservationIgnored private let defaults: UserDefaults
 
     private static let characterKey = "character"
+    static let reactionStyleKey = "reactionStyle"
     /// 알림·입력 점검 주기. 4Hz 면 배너가 뜬 뒤 0.25초 안에 반응한다.
     private static let pollInterval: Duration = .milliseconds(250)
     /// 노치에서 미끄러져 나오는 동작이 끝날 때까지 시계를 더 돌리는 시간
@@ -53,6 +56,8 @@ final class ButlerModel {
             .flatMap(ButlerCharacter.init(rawValue:)) ?? .cat
         self.character = character
         furColor = Self.savedColor(for: character, in: defaults)
+        reactionStyle = defaults.string(forKey: Self.reactionStyleKey)
+            .flatMap(ReactionStyle.init(rawValue:)) ?? .peek
     }
 
     // MARK: - Function
@@ -76,13 +81,15 @@ final class ButlerModel {
 
     func togglePause() {
         isPaused.toggle()
+        demoTask?.cancel()
+        demoTask = nil
         if isPaused {
             pollingTask?.cancel()
             idleAnimationTask?.cancel()
-            demoTask?.cancel()
             pollingTask = nil
             idleAnimationTask = nil
-            demoTask = nil
+            // 숨긴 동안 그리는 것은 예시 peek 뿐이라, 하던 동작은 버리고 걸터앉은 상태로 둔다.
+            machine = ButlerStateMachine()
             isClockPaused = true
         } else {
             start()
@@ -98,6 +105,24 @@ final class ButlerModel {
             try? await Task.sleep(for: Self.demoDelay)
             guard !Task.isCancelled, let self, !self.isPaused else { return }
             self.apply(.notificationArrived, at: .now)
+        }
+    }
+
+    /// 알림 반응을 고르고 곧바로 노치에서 예시를 보여 준다. 재생 중이어도 처음부터 다시 한다.
+    /// 숨긴 동안에는 노치 안에서만 나왔다 들어가고, 끝나면 다시 아무것도 그리지 않는다.
+    func preview(_ style: ReactionStyle) {
+        reactionStyle = style
+        defaults.set(style.rawValue, forKey: Self.reactionStyleKey)
+        demoTask?.cancel()
+        demoTask = nil
+        apply(.previewed, at: .now)
+        guard isPaused else { return }
+        // 숨긴 동안은 폴링이 멈춰 있어 끝내기·시계 멈추기를 직접 한다.
+        demoTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ButlerStateMachine.peekDuration + 0.1))
+            guard !Task.isCancelled, let self, self.isPaused else { return }
+            self.apply(.tick(idleSeconds: 0), at: .now)
+            self.isClockPaused = true
         }
     }
 

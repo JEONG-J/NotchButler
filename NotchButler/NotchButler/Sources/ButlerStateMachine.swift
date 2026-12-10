@@ -38,6 +38,8 @@ struct ButlerStateMachine: Equatable, Sendable {
 
     enum Event: Equatable, Sendable {
         case notificationArrived
+        /// 설정 패널에서 알림 반응 예시를 눌렀다. 진행 중이어도 처음부터 다시 보여 준다.
+        case previewed
         /// 실행·다시 부르기 직후 한 번
         case started
         case clicked
@@ -67,6 +69,8 @@ struct ButlerStateMachine: Equatable, Sendable {
             } else {
                 enter(.peek, at: now, duration: Self.peekDuration)
             }
+        case .previewed:
+            enter(.peek, at: now, duration: Self.peekDuration)
         case .started:
             enter(.greet, at: now, duration: Self.peekDuration)
         case .clicked:

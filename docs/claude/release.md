@@ -78,6 +78,8 @@ NOTARY_PROFILE=<키체인 프로필> scripts/make-dmg.sh      # 공증까지
 
 프로필은 `xcrun notarytool store-credentials <이름>` 을 실행해 안내에 따라 만든다.
 
+DMG 이미지 생성은 간헐적으로 실패해 `scripts/dmg/create-image.sh` 가 3번까지 시도한다(PR CI 도 같은 스크립트를 쓴다).
+
 ## 설치 창·아이콘 바꾸기
 
 | 파일 | 역할 |

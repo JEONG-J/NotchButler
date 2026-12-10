@@ -11,6 +11,8 @@ import SwiftUI
 /// 패널 버튼이 AppKit 쪽(팝오버 닫기·메뉴바 아이콘·로그인 항목)에 넘기는 동작
 struct PanelActions {
     let peekSoon: () -> Void
+    /// 알림 반응을 고르고 패널을 연 채 바로 예시를 보여 준다.
+    let previewReaction: (ReactionStyle) -> Void
     let togglePause: () -> Void
     let selectCharacter: (ButlerCharacter) -> Void
     /// 로그인 항목을 켜거나 끄고 바뀐 상태(켜짐 `true`)를 돌려준다.
@@ -54,6 +56,7 @@ struct ButlerPanelView: View {
             }
             section("캐릭터") { characterGrid }
             section("털색 · \(model.furColor.title)") { colorChips }
+            section("알림 반응 · 눌러서 노치에서 보기") { reactionGrid }
         }
         .padding(Constants.cardPadding)
         .frame(width: Constants.cardWidth)
@@ -77,6 +80,24 @@ struct ButlerPanelView: View {
         }
     }
 
+    private var reactionGrid: some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3),
+            spacing: 6
+        ) {
+            ForEach(ReactionStyle.allCases) { style in
+                ReactionCell(
+                    style: style,
+                    character: model.character,
+                    furColor: model.furColor,
+                    isSelected: style == model.reactionStyle
+                ) {
+                    actions.previewReaction(style)
+                }
+            }
+        }
+    }
+
     private var colorChips: some View {
         HStack(spacing: 10) {
             ForEach(model.character.art.colors) { color in
@@ -92,7 +113,7 @@ struct ButlerPanelView: View {
             PanelTile(
                 title: "불러보기",
                 symbol: "bell.badge",
-                help: "3초 뒤 알림이 온 것처럼 노치 아래로 고개를 내밀어 봐요"
+                help: "3초 뒤 알림이 온 것처럼 고른 알림 반응을 보여 줘요"
             ) {
                 actions.peekSoon()
             }
@@ -285,6 +306,105 @@ private struct CharacterCell: View {
     }
 }
 
+// MARK: - Reaction Cell
+
+/// 알림 반응 고르기 칸. 작은 노치 아래에 그 반응의 대표 순간을 실제 노치와 같은 그리기로 보여 준다.
+private struct ReactionCell: View {
+
+    // MARK: - Property
+
+    let style: ReactionStyle
+    let character: ButlerCharacter
+    let furColor: FurColor
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    // MARK: - Body
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Canvas { context, _ in
+                    draw(in: &context)
+                }
+                .frame(width: Constants.reactionWidth, height: Constants.reactionHeight)
+                Text(style.title)
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity)
+            .background(background, in: .rect(cornerRadius: 10))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2)
+            }
+            .contentShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(style.summary)
+        .accessibilityLabel(Text(style.title))
+        .accessibilityHint(Text("\(style.summary). 누르면 노치에서 예시를 보여 줘요"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var background: AnyShapeStyle {
+        if isSelected {
+            AnyShapeStyle(Color.accentColor.opacity(0.18))
+        } else if isHovering {
+            AnyShapeStyle(.quaternary)
+        } else {
+            AnyShapeStyle(.clear)
+        }
+    }
+
+    // MARK: - Function
+
+    /// 한 칸 1pt 노치(높이 16)를 위쪽 일부만 보이게 두고, 그 아래 대표 순간을 그린다.
+    private func draw(in context: inout GraphicsContext) {
+        let layout = NotchLayout(
+            notchRect: CGRect(x: 0, y: 0, width: Constants.reactionNotchWidth, height: 16),
+            isFakeNotch: false,
+            pixel: 1
+        )
+        let notch = layout.notchInPanel
+        context.translateBy(
+            x: Constants.reactionWidth / 2 - notch.midX,
+            y: Constants.reactionNotchVisible - notch.height
+        )
+        context.fill(
+            Path(roundedRect: notch, cornerRadius: 4, style: .continuous),
+            with: .color(.black)
+        )
+        context.fill(Path(CGRect(x: notch.minX, y: 0, width: notch.width, height: 4)),
+                     with: .color(.black))
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var machine = ButlerStateMachine(now: start)
+        machine.handle(.previewed, at: start)
+        let scene = ButlerScene(
+            machine: machine,
+            isPaused: false,
+            isBlinking: false,
+            tailFrame: 0,
+            art: character.art,
+            furColor: furColor,
+            reactionStyle: style,
+            reduceMotion: false,
+            layout: layout
+        )
+        scene.draw(
+            in: &context,
+            size: layout.panelFrame.size,
+            now: start.addingTimeInterval(style.previewMoment)
+        )
+    }
+}
+
 // MARK: - Color Chip
 
 /// 털색 동그라미. 몸 색과 무늬(또는 크림) 색을 반씩 칠하고, 고른 색은 바깥 고리로 표시한다.
@@ -399,6 +519,11 @@ fileprivate enum Constants {
     static let notchWidth: CGFloat = 96
     static let facePixel: CGFloat = 3
     static let chipSize: CGFloat = 22
+    static let reactionWidth: CGFloat = 72
+    static let reactionHeight: CGFloat = 40
+    static let reactionNotchWidth: CGFloat = 56
+    /// 미리보기 칸 위쪽에 보이는 노치 높이
+    static let reactionNotchVisible: CGFloat = 6
     static let tileWidth: CGFloat = 76
     static let tileMinHeight: CGFloat = 60
     static let tileRadius: CGFloat = 12

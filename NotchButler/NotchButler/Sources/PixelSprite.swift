@@ -66,6 +66,18 @@ enum PixelSprite {
     static let exclamation = grid(["KRK", "KRK", "KRK", ".K.", "KRK"])
     static let bigZ = grid(["ZZZZ", "..Z.", ".Z..", "ZZZZ"])
     static let smallZ = grid(["ZZZ", ".Z.", "ZZZ"])
+    /// 입에 문 편지 — 봉투 접힌 선과 빨간 하트 봉인
+    static let letter = grid([
+        "KKKKKKKKKK",
+        "KWKWWWWKWK",
+        "KWWKRRKWWK",
+        "KWWWRRWWWK",
+        "KWWWWWWWWK",
+        "KKKKKKKKKK",
+    ])
+    /// 편지를 무는 자리(내민 머리 그리드 기준). 눈(6·7행) 아래부터 나비넥타이 한 줄 아래까지 덮는다.
+    static let letterColumn = 3
+    static let letterRow = 8
 
     // MARK: - Function
 
@@ -105,6 +117,20 @@ enum PixelSprite {
     /// 손을 흔들며 앞으로 뻗은 앞발 — 평소 앞발의 첫 행을 두 번 더 늘인다.
     static func reachingPaw(_ art: CharacterArt) -> Grid {
         grid([art.paw[0], art.paw[0]] + art.paw)
+    }
+
+    /// 머리 옆으로 들어 올린 앞발 — 평소 앞발을 뒤집고 팔 두 행을 이어 붙인다.
+    static func raisedPaw(_ art: CharacterArt) -> Grid {
+        grid(art.paw.reversed() + [art.paw[0], art.paw[0]])
+    }
+
+    /// 편지를 입에 문 머리. 편지가 나비넥타이 아래로 한 행 더 내려온다.
+    static func holdingLetter(_ head: Grid) -> Grid {
+        let extraRows = max(0, letterRow + letter.count - head.count)
+        let blank = Array(repeating: Character("."), count: peekWidth)
+        var result = head + Array(repeating: blank, count: extraRows)
+        overlay(letter, onto: &result, column: letterColumn, row: letterRow)
+        return result
     }
 
     /// 칸마다 사각형을 색별 Path 로 모아 한 번씩 채운다.

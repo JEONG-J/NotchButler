@@ -70,13 +70,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           bash -n scripts/make-dmg.sh
+          bash -n scripts/dmg/create-image.sh
           xcrun --find notarytool
           xcrun --find stapler
           mkdir -p "$RUNNER_TEMP/probe"
-          diskutil image create from --format RAW "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.dmg"
+          scripts/dmg/create-image.sh --format RAW "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.dmg"
           diskutil image attach --nobrowse --mountPoint "$RUNNER_TEMP/probe-mount" "$RUNNER_TEMP/probe.dmg"
           diskutil eject "$RUNNER_TEMP/probe-mount"
-          diskutil image create from --format UDZO "$RUNNER_TEMP/probe.dmg" "$RUNNER_TEMP/probe-final.dmg"
+          scripts/dmg/create-image.sh --format UDZO "$RUNNER_TEMP/probe.dmg" "$RUNNER_TEMP/probe-final.dmg"
 
       - name: 서명 키체인과 공증 프로필 준비
         if: github.event_name != 'pull_request'
