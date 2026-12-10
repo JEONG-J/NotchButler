@@ -1,0 +1,163 @@
+name: release
+
+# v* 태그·수동 실행: 테스트 → Developer ID 서명 → 공증 → DMG (태그면 초안 릴리스).
+# develop 대상 PR: 빌드·테스트만. 서명·secrets 를 쓰지 않는다.
+# secrets 등록과 릴리스 방법: docs/claude/release.md
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+env:
+  # runner-images 의 `xcode-27` 이미지에 있는 버전(로컬과 같다).
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 빌드에 몇 분 쓰기 전에 빠진 값을 이름으로 알려 준다.
+      - name: secrets 확인
+        if: github.event_name != 'pull_request'
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_API_KEY_P8: ${{ secrets.NOTARY_API_KEY_P8 }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          missing=()
+          for name in DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD \
+              NOTARY_API_KEY_P8 NOTARY_API_KEY_ID NOTARY_API_ISSUER_ID; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::등록되지 않은 secrets: ${missing[*]} (docs/claude/release.md)"
+            exit 1
+          fi
+
+      - name: Tuist 설치
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          brew install mise
+          cd NotchButler
+          mise trust mise.toml
+          mise install
+
+      # 러너에는 인증서가 없으므로 테스트는 애드혹 서명으로 돌린다.
+      # 애드혹 서명은 Hardened Runtime 의 라이브러리 검증을 통과하지 못해 테스트에서만 끈다.
+      - name: 빌드·테스트
+        run: |
+          cd NotchButler
+          mise exec -- tuist generate --no-open
+          xcodebuild -workspace NotchButler.xcworkspace -scheme NotchButler \
+              -configuration Debug -destination 'platform=macOS' test \
+              CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO
+
+      # PR 에서는 DMG 를 만들지 않으므로 make-dmg.sh 가 쓰는 도구가 러너에 있는지만 본다.
+      - name: DMG 도구 확인
+        if: github.event_name == 'pull_request'
+        run: |
+          bash -n scripts/make-dmg.sh
+          xcrun --find notarytool
+          xcrun --find stapler
+          mkdir -p "$RUNNER_TEMP/probe"
+          diskutil image create from --format RAW "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.dmg"
+          diskutil image attach --nobrowse --mountPoint "$RUNNER_TEMP/probe-mount" "$RUNNER_TEMP/probe.dmg"
+          diskutil eject "$RUNNER_TEMP/probe-mount"
+          diskutil image create from --format UDZO "$RUNNER_TEMP/probe.dmg" "$RUNNER_TEMP/probe-final.dmg"
+
+      - name: 서명 키체인과 공증 프로필 준비
+        if: github.event_name != 'pull_request'
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_API_KEY_P8: ${{ secrets.NOTARY_API_KEY_P8 }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf '%s' "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_API_KEY_P8" > "$RUNNER_TEMP/notary-key.p8"
+
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+              -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+              -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+          xcrun notarytool store-credentials notchbutler-ci --keychain "$keychain" \
+              --key "$RUNNER_TEMP/notary-key.p8" \
+              --key-id "$NOTARY_API_KEY_ID" --issuer "$NOTARY_API_ISSUER_ID"
+
+      - name: DMG 서명·공증
+        if: github.event_name != 'pull_request'
+        run: |
+          NOTARY_PROFILE=notchbutler-ci NOTARY_KEYCHAIN="$RUNNER_TEMP/signing.keychain-db" \
+              scripts/make-dmg.sh
+
+      - name: 공증 확인
+        if: github.event_name != 'pull_request'
+        run: |
+          dmg="$(ls dist/NotchButler-*.dmg)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$dmg" != "dist/NotchButler-${GITHUB_REF_NAME#v}.dmg" ]; then
+            echo "::error::태그 $GITHUB_REF_NAME 와 앱 버전이 다릅니다: $dmg (MARKETING_VERSION 확인)"
+            exit 1
+          fi
+          xcrun stapler validate "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+          diskutil image attach --nobrowse --readOnly --mountPoint "$RUNNER_TEMP/mount" "$dmg"
+          spctl -a -t exec -vv "$RUNNER_TEMP/mount/NotchButler.app"
+          diskutil eject "$RUNNER_TEMP/mount"
+          cd dist && shasum -a 256 NotchButler-*.dmg | tee "$(basename "$dmg").sha256"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: NotchButler-dmg
+          path: |
+            dist/NotchButler-*.dmg
+            dist/NotchButler-*.dmg.sha256
+          if-no-files-found: error
+
+      - name: 임시 키체인·키 파일 삭제
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary-key.p8"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+  # 쓰기 권한은 릴리스를 만드는 이 작업에만 준다.
+  draft-release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: NotchButler-dmg
+          path: dist
+      - name: 초안 릴리스 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+              --title "노치 집사 ${GITHUB_REF_NAME#v}" --generate-notes
