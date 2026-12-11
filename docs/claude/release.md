@@ -1,11 +1,25 @@
-# 릴리스 — 서명·공증 DMG
+# 릴리스 — Mac App Store · 서명·공증 DMG
 
 > GitHub Actions(`.github/workflows/release.yml`)로 서명·공증한 DMG 를 만드는 방법.
 > 핵심 요약은 `CLAUDE.md` 참고.
 
 - 작성자: 제옹(euijjang97)
 
-## 워크플로가 하는 일
+## Mac App Store
+
+```bash
+cd NotchButler
+TUIST_BUILD_NUMBER=2 make generate   # 업로드마다 빌드 번호를 올린다
+make appstore                        # 아카이브 + 내보내기(업로드하지 않음)
+```
+
+- 아카이브: `build/appstore/NotchButler.xcarchive`, 내보낸 pkg: `build/appstore/export/`. 설정은 `ExportOptions.plist`.
+- 내보내기에는 `Apple Distribution`·`Mac Installer Distribution` 인증서와 `com.app.notchbutler` 의 App Store 프로비저닝 프로파일이 필요하다.
+  인증서·App ID·프로파일은 사용자가 Xcode Organizer 나 개발자 사이트에서 만든다. 스크립트는 `-allowProvisioningUpdates` 를 쓰지 않는다.
+- 업로드는 Organizer 또는 Transporter 로 사용자가 한다.
+- 집사 패스(StoreKit 구매)는 Mac App Store 배포판에서만 동작한다. 아래 DMG 직접 배포판에서는 구매·복원이 되지 않아 패스 항목이 잠긴 채로 남는다.
+
+## 워크플로가 하는 일 (DMG)
 
 | 실행 | 하는 일 |
 |------|---------|
@@ -84,10 +98,11 @@ DMG 이미지 생성은 간헐적으로 실패해 `scripts/dmg/create-image.sh` 
 
 | 파일 | 역할 |
 |------|------|
-| `scripts/dmg/main.swift` · `render.sh` | 배경(`background.tiff`)과 앱 아이콘(`AppIcon.icns`) 생성. 고양이는 앱의 `PixelSprite` 소스를 같이 컴파일해 그린다 |
+| `scripts/dmg/main.swift` · `render.sh` | 배경(`background.tiff`) 생성. 고양이는 앱의 `PixelSprite` 소스를 같이 컴파일해 그린다 |
 | `scripts/dmg/layout.sh` | 창 크기·아이콘 위치를 Finder 로 잡아 `scripts/dmg/DS_Store` 로 저장 |
 
 - 그림만 바꾸면 `render.sh`, 아이콘 위치·창 크기·볼륨 이름·배경 파일 이름을 바꾸면 `layout.sh` 도 실행한다.
+- 앱 아이콘은 `NotchButler/NotchButler/Resources/AppIcon.icon`(Icon Composer)이다. actool 이 `Assets.car` 와 대체 `AppIcon.icns` 를 만든다.
 - `layout.sh` 는 Finder 자동화 권한이 필요해 이 맥에서만 실행한다. CI 는 저장된 파일을 복사만 한다.
 
 ## 실패했을 때

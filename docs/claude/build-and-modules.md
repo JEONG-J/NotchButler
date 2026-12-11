@@ -48,7 +48,7 @@ NotchButler/
 │   └── Settings+Recommended.swift     # 프로젝트 공통 빌드 설정·서명·옵션
 └── NotchButler/
     ├── Sources/                       # 앱 소스 (buildableFolders)
-    ├── Resources/                     # 앱 아이콘 (buildableFolders)
+    ├── Resources/                     # 앱 아이콘 `AppIcon.icon`·문자열 (buildableFolders)
     └── Tests/                         # Swift Testing (buildableFolders)
 ```
 
@@ -63,18 +63,26 @@ NotchButler/
 | 플랫폼 · 최소 버전 | macOS 14.0 | `@Observable`, `NSApp.activate()` |
 | `SWIFT_VERSION` | 6.0 | Swift 6 언어 모드(엄격 동시성) |
 | `ENABLE_HARDENED_RUNTIME` | YES | 공증 필수 조건 |
-| `ENABLE_APP_SANDBOX` | NO | 다른 앱 창 목록 조회, DMG 직접 배포 |
+| `ENABLE_APP_SANDBOX` | YES | Mac App Store 필수. 엔타이틀먼트는 `NotchButler.entitlements`(`app-sandbox` 하나) |
 | `CODE_SIGN_STYLE` · `CODE_SIGN_IDENTITY` | Manual · `Developer ID Application` | 프로비저닝 프로필이 필요한 권한을 쓰지 않는다 |
 | `DEVELOPMENT_TEAM` | `8B8B4462NV` | |
 | `OTHER_SWIFT_FLAGS` (Debug) | `$(inherited) -Werror DeprecatedDeclaration` | deprecated API 사용을 에러로 막는다 |
 | `CODE_SIGN_INJECT_BASE_ENTITLEMENTS` (Release) | NO | `get-task-allow` 가 들어가면 공증이 거절된다 |
 | `OTHER_CODE_SIGN_FLAGS` (Release) | `$(inherited) --timestamp` | 보안 타임스탬프(공증 필수) |
 | Info.plist `LSUIElement` | `true` | Dock 아이콘 없는 메뉴바 에이전트 |
-| `developmentRegion` | `ko` | 시스템 제공 UI(정보 패널 등)를 한국어로 |
+| `developmentRegion` | `ko` | 문자열 원본 언어. 영어는 `Resources/*.xcstrings` 의 en 번역 |
+| Info.plist `ITSAppUsesNonExemptEncryption` | `false` | 수출 규정 질문 생략 |
 
 - Tuist 는 macOS 타깃에 `CODE_SIGN_IDENTITY = "-"` 를 타깃 수준으로 넣는다. 그래서 `targetSigningSettings` 로
   두 타깃에 인증서를 다시 지정한다. 테스트 번들도 같은 인증서여야 Hardened Runtime 의 라이브러리 검증을 통과한다.
 - Tuist 기본 macOS Info.plist 는 없는 `Main` 스토리보드를 가리키므로 앱 Info.plist 는 전체를 직접 적는다.
+
+## 문자열과 패널 렌더
+
+- 화면 문자열은 한국어 원문이 키다. 새 문자열은 `Resources/Localizable.xcstrings` 에 ko·en 값을 함께 넣는다(`LocalizationTests` 가 검사).
+- `make render-panel RENDER_DIR=<절대경로>` — 캐릭터·털색 조합과 숨김 상태의 패널을 `{언어}-{캐릭터}-{털색}.png`(2배)로 저장한다.
+  한 언어만 뽑을 때는 `RENDER_LANGUAGES=en`. 샌드박스 밖에 파일을 쓰려고 이 타깃만 샌드박스를 끄고 테스트를 빌드하므로,
+  뒤에 `make build` 를 다시 해야 샌드박스 앱이 된다.
 
 ## 빌드 번호
 

@@ -40,7 +40,7 @@ NotchButlerApp(@main) ── AppMenu(NSStatusItem·설정 패널)
    창 제목·알림 내용은 읽지 않는다. 손쉬운 사용·화면 기록 권한이 필요한 방식은 사용자와 먼저 상의한다.
 4. **외부 의존성(SPM 패키지 등)을 추가하지 않는다** — 그림은 SwiftUI `Canvas` 픽셀 아트로 그린다(이미지 에셋 없음).
 5. **상태 관리는 `@Observable` 만** — `@StateObject`/`@ObservedObject`/`@Published` 금지.
-6. **샌드박스 끔, Hardened Runtime 켬** — DMG 직접 배포(공증) 전제. 다른 앱 창 목록 조회 때문에 샌드박스를 켜지 않는다.
+6. **App Sandbox 켬, Hardened Runtime 켬** — Mac App Store 배포 전제(DMG 직접 배포 경로도 같은 설정). 엔타이틀먼트는 `app-sandbox` 하나만 두고, 추가는 사용자와 먼저 상의한다.
 7. **식별자에 의미 없는 숫자 접미사 금지** — 역할이 드러나는 이름을 쓴다.
 8. **커밋·PR·이슈에 AI 작성 흔적(attribution) 절대 금지** — `Co-Authored-By` 트레일러,
    generated-by 푸터 등 AI가 작성했음을 드러내는 문구를 어떤 Git/GitHub 산출물에도 추가하지 않는다.
@@ -55,6 +55,7 @@ NotchButlerApp(@main) ── AppMenu(NSStatusItem·설정 패널)
 - MARK: `// MARK: - Property` / `// MARK: - Body` / `// MARK: - Function`
 - 소스 파일 헤더 작성자는 `제옹(euijjang97)` — `//  Created by 제옹(euijjang97) on {날짜}.`
 - 문서·주석은 한국어
+- 화면 문자열은 한국어 원문이 키이고, `Localizable.xcstrings` 에 en 번역을 함께 넣는다
 - 상세 + 안티패턴 예시: `docs/claude/coding-style.md`
 
 ## 빌드 명령 (요약)
@@ -65,6 +66,8 @@ cd NotchButler && make generate   # 워크스페이스 생성
 cd NotchButler && make build      # Debug 빌드 (platform=macOS)
 cd NotchButler && make test       # Swift Testing 실행
 cd NotchButler && make open       # Xcode 열기
+cd NotchButler && make appstore   # App Store 아카이브 + 내보내기(업로드 안 함)
+cd NotchButler && make render-panel  # 패널 ko/en PNG 렌더
 ```
 
 - Tuist 버전은 `NotchButler/mise.toml`(`4.208.0`)로 고정. 빌드 설정은 매니페스트(`Project.swift`, `Tuist/ProjectDescriptionHelpers/`)에서만 바꾼다.

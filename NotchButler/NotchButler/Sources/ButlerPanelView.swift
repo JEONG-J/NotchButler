@@ -17,6 +17,7 @@ struct PanelActions {
     let selectCharacter: (ButlerCharacter) -> Void
     /// 로그인 항목을 켜거나 끄고 바뀐 상태(켜짐 `true`)를 돌려준다.
     let toggleLoginItem: () -> Bool
+    let restorePurchases: () -> Void
     let showAbout: () -> Void
     let quit: () -> Void
 }
@@ -45,22 +46,124 @@ struct ButlerPanelView: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: Constants.sectionSpacing) {
-            StageView(character: model.character, furColor: model.furColor)
+            StageView(
+                character: stageCharacter,
+                furColor: model.savedColor(for: stageCharacter),
+                reaction: previewedReaction
+            )
+            // 미리보기가 바뀌면 반응을 처음부터 재생한다.
+            .id(model.lockedPreview)
+            if model.lockedPreview != nil {
+                purchaseRow
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.character.name)
+                Text(stageCharacter.name)
                     .font(.title3.bold())
-                Text(model.character.introduction)
+                Text(stageCharacter.introduction)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             section("캐릭터") { characterGrid }
             section("털색 · \(model.furColor.title)") { colorChips }
-            section("알림 반응 · 눌러서 노치에서 보기") { reactionGrid }
+            // 잠긴 반응은 노치가 아니라 위 무대에서만 재생된다.
+            section(model.store.hasPass ? "알림 반응 · 눌러서 노치에서 보기" : "알림 반응 · 눌러서 미리보기") {
+                reactionGrid
+            }
+            if !model.store.hasPass {
+                restoreRow
+            }
         }
         .padding(Constants.cardPadding)
         .frame(width: Constants.cardWidth)
         .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Constants.cardRadius))
+    }
+
+    private var stageCharacter: ButlerCharacter {
+        if case .character(let character) = model.lockedPreview { character } else { model.character }
+    }
+
+    private var previewedReaction: ReactionStyle? {
+        if case .reaction(let style) = model.lockedPreview { style } else { nil }
+    }
+
+    private var purchaseRow: some View {
+        VStack(spacing: 6) {
+            // 한 줄에 다 안 들어가면 세로로 쌓는다.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { purchaseButtons }
+                VStack(spacing: 6) { purchaseButtons }
+            }
+            if model.store.displayPrice == nil {
+                noticeText(
+                    model.store.didFailLoadingProduct
+                        ? "가격을 불러오지 못했어요. 패널을 다시 열면 다시 시도해요"
+                        : "가격을 불러오는 중이에요"
+                )
+            }
+            storeNotice
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var purchaseButtons: some View {
+        Button {
+            Task { await model.store.purchase() }
+        } label: {
+            Group {
+                if let price = model.store.displayPrice {
+                    Text("집사 패스로 모두 데려오기 · \(price)")
+                } else {
+                    Text("집사 패스로 모두 데려오기")
+                }
+            }
+            .modifier(PurchaseLabel(fill: AnyShapeStyle(Color.accentColor), ink: .white))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.store.displayPrice == nil || model.store.isBusy)
+        .opacity(model.store.displayPrice == nil || model.store.isBusy ? 0.5 : 1)
+        Button {
+            model.dismissPreview()
+        } label: {
+            Text("나중에")
+                .modifier(PurchaseLabel(fill: AnyShapeStyle(.quaternary), ink: .primary))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var restoreRow: some View {
+        VStack(spacing: 4) {
+            if model.lockedPreview == nil {
+                storeNotice
+            }
+            Button("구매 복원") {
+                actions.restorePurchases()
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+            .disabled(model.store.isBusy)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var storeNotice: some View {
+        switch model.store.notice {
+        case .pending: noticeText("구매 승인을 기다리고 있어요. 승인되면 바로 데려올게요")
+        case .purchaseFailed: noticeText("구매하지 못했어요. 다시 시도해 주세요")
+        case .restoreFailed: noticeText("복원하지 못했어요. 다시 시도해 주세요")
+        case .nothingToRestore: noticeText("복원할 구매 내역이 없어요")
+        case nil: EmptyView()
+        }
+    }
+
+    private func noticeText(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var characterGrid: some View {
@@ -72,7 +175,8 @@ struct ButlerPanelView: View {
                 CharacterCell(
                     character: character,
                     furColor: model.savedColor(for: character),
-                    isSelected: character == model.character
+                    isSelected: character == model.character,
+                    isLocked: model.isLocked(character)
                 ) {
                     actions.selectCharacter(character)
                 }
@@ -90,7 +194,8 @@ struct ButlerPanelView: View {
                     style: style,
                     character: model.character,
                     furColor: model.furColor,
-                    isSelected: style == model.reactionStyle
+                    isSelected: style == model.reactionStyle,
+                    isLocked: model.isLocked(style)
                 ) {
                     actions.previewReaction(style)
                 }
@@ -169,24 +274,32 @@ private struct StageView: View {
 
     let character: ButlerCharacter
     let furColor: FurColor
+    /// 있으면 걸터앉은 모습 대신 이 알림 반응을 되풀이해 보여 준다.
+    var reaction: ReactionStyle?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var startedAt = Date()
 
     // MARK: - Body
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.12, paused: reduceMotion)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
+            let elapsed = timeline.date.timeIntervalSince(startedAt)
             Canvas { context, size in
-                draw(in: &context, size: size, time: reduceMotion ? 0 : time)
+                if let reaction {
+                    draw(reaction, in: &context, size: size, elapsed: elapsed)
+                } else {
+                    draw(in: &context, size: size, time: reduceMotion ? 0 : time)
+                }
             }
         }
         .frame(height: Constants.stageHeight)
         .background(backdrop, in: .rect(cornerRadius: Constants.stageRadius))
         .clipShape(.rect(cornerRadius: Constants.stageRadius))
         .accessibilityElement()
-        .accessibilityLabel(Text("\(character.name) 미리보기"))
+        .accessibilityLabel(Text("\(reaction?.title ?? character.name) 미리보기"))
         .accessibilityAddTraits(.isImage)
     }
 
@@ -201,6 +314,61 @@ private struct StageView: View {
     }
 
     // MARK: - Function
+
+    /// 실제 노치와 같은 `ButlerScene` 으로 무대 높이에 들어가는 2pt 칸 반응을 그린다.
+    private func draw(
+        _ reaction: ReactionStyle,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        elapsed: TimeInterval
+    ) {
+        let layout = NotchLayout(
+            notchRect: CGRect(
+                x: 0, y: 0,
+                width: Constants.notchWidth, height: Constants.previewPixel * 16
+            ),
+            isFakeNotch: false,
+            pixel: Constants.previewPixel
+        )
+        let notch = layout.notchInPanel
+        context.fill(
+            Path(CGRect(x: 0, y: 0, width: size.width, height: notch.height)),
+            with: .color(colorScheme == .dark ? .black.opacity(0.35) : .white.opacity(0.45))
+        )
+        context.translateBy(x: (size.width / 2 - notch.midX).rounded(), y: 0)
+        context.fill(
+            Path(roundedRect: notch, cornerRadius: Constants.previewPixel * 3, style: .continuous),
+            with: .color(.black)
+        )
+        context.fill(
+            Path(CGRect(x: notch.minX, y: 0, width: notch.width,
+                        height: Constants.previewPixel * 3)),
+            with: .color(.black)
+        )
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var machine = ButlerStateMachine(now: start)
+        machine.handle(.previewed, at: start)
+        let scene = ButlerScene(
+            machine: machine,
+            isPaused: false,
+            isBlinking: false,
+            tailFrame: 0,
+            art: character.art,
+            furColor: furColor,
+            reactionStyle: reaction,
+            reduceMotion: reduceMotion,
+            layout: layout
+        )
+        // 동작 줄이기면 대표 순간 한 장면만 보여 준다.
+        let moment = reduceMotion
+            ? reaction.previewMoment
+            : elapsed.truncatingRemainder(dividingBy: ButlerStateMachine.peekDuration)
+        scene.draw(
+            in: &context,
+            size: layout.panelFrame.size,
+            now: start.addingTimeInterval(moment)
+        )
+    }
 
     private func draw(in context: inout GraphicsContext, size: CGSize, time: TimeInterval) {
         let pixel = Constants.stagePixel
@@ -253,6 +421,7 @@ private struct CharacterCell: View {
     let character: ButlerCharacter
     let furColor: FurColor
     let isSelected: Bool
+    let isLocked: Bool
     let action: () -> Void
 
     @State private var isHovering = false
@@ -285,13 +454,22 @@ private struct CharacterCell: View {
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2)
             }
+            .overlay(alignment: .topTrailing) {
+                if isLocked {
+                    LockBadge()
+                }
+            }
             .contentShape(.rect(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .help("\(character.name) — \(character.introduction)")
-        .accessibilityLabel(Text(character.name))
-        .accessibilityHint(Text(character.introduction))
+        .help(Text(verbatim: "\(character.name) — \(character.introduction)"))
+        .accessibilityLabel(isLocked ? Text("\(character.name), 잠김") : Text(character.name))
+        .accessibilityHint(
+            isLocked
+                ? Text("\(character.introduction). 누르면 미리보기를 보여 줘요")
+                : Text(character.introduction)
+        )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -317,6 +495,7 @@ private struct ReactionCell: View {
     let character: ButlerCharacter
     let furColor: FurColor
     let isSelected: Bool
+    let isLocked: Bool
     let action: () -> Void
 
     @State private var isHovering = false
@@ -343,13 +522,22 @@ private struct ReactionCell: View {
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2)
             }
+            .overlay(alignment: .topTrailing) {
+                if isLocked {
+                    LockBadge()
+                }
+            }
             .contentShape(.rect(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .help(style.summary)
-        .accessibilityLabel(Text(style.title))
-        .accessibilityHint(Text("\(style.summary). 누르면 노치에서 예시를 보여 줘요"))
+        .accessibilityLabel(isLocked ? Text("\(style.title), 잠김") : Text(style.title))
+        .accessibilityHint(
+            isLocked
+                ? Text("\(style.summary). 누르면 미리보기를 보여 줘요")
+                : Text("\(style.summary). 누르면 노치에서 예시를 보여 줘요")
+        )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -402,6 +590,41 @@ private struct ReactionCell: View {
             size: layout.panelFrame.size,
             now: start.addingTimeInterval(style.previewMoment)
         )
+    }
+}
+
+// MARK: - Lock
+
+/// 잠긴 칸 모서리의 작은 자물쇠. 상태는 칸의 VoiceOver 라벨이 읽는다.
+private struct LockBadge: View {
+
+    var body: some View {
+        Image(systemName: "lock.fill")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(.secondary)
+            .padding(3)
+            .background(.regularMaterial, in: .circle)
+            .padding(2)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 결제 줄 버튼 모양. macOS 기본 버튼은 줄바꿈하면 잘릴 수 있어 직접 그린다.
+private struct PurchaseLabel: ViewModifier {
+
+    let fill: AnyShapeStyle
+    let ink: Color
+
+    func body(content: Content) -> some View {
+        content
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .background(fill, in: .rect(cornerRadius: 8))
+            .contentShape(.rect(cornerRadius: 8))
     }
 }
 
@@ -517,6 +740,8 @@ fileprivate enum Constants {
     static let stageRadius: CGFloat = 10
     static let stagePixel: CGFloat = 3
     static let notchWidth: CGFloat = 96
+    /// 반응 미리보기 한 칸. 내민 머리까지 무대 높이에 들어가야 해서 걸터앉은 모습(3pt)보다 작다.
+    static let previewPixel: CGFloat = 2
     static let facePixel: CGFloat = 3
     static let chipSize: CGFloat = 22
     static let reactionWidth: CGFloat = 72

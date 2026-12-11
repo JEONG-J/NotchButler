@@ -174,6 +174,59 @@ test-pick: ## 스킴을 골라 테스트 (fzf 있으면 fuzzy, 없으면 번호 
 	echo "▶︎ '$$SCHEME' 테스트 시작"; \
 	$(MAKE) test SCHEME="$$SCHEME"
 
+##@ App Store
+
+APPSTORE_DIR := build/appstore
+
+.PHONY: archive
+archive: ## App Store 용 아카이브 (Release, 자동 서명)
+	@xcodebuild \
+		-workspace $(WORKSPACE) \
+		-scheme $(SCHEME) \
+		-configuration Release \
+		-destination "generic/platform=macOS" \
+		-archivePath $(APPSTORE_DIR)/NotchButler.xcarchive \
+		CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
+		archive
+
+.PHONY: appstore
+appstore: archive ## 아카이브를 App Store Connect 용으로 내보내기 (업로드하지 않음)
+	@xcodebuild -exportArchive \
+		-archivePath $(APPSTORE_DIR)/NotchButler.xcarchive \
+		-exportOptionsPlist ExportOptions.plist \
+		-exportPath $(APPSTORE_DIR)/export
+
+RENDER_DIR ?= $(CURDIR)/build/panel
+RENDER_LANGUAGES ?= ko en
+
+.PHONY: render-panel
+render-panel: ## 메뉴바 패널을 ko/en PNG 로 렌더 (RENDER_DIR=절대경로)
+	@for language in $(RENDER_LANGUAGES); do \
+		TEST_RUNNER_PANEL_RENDER_DIR="$(RENDER_DIR)" xcodebuild \
+			-workspace $(WORKSPACE) \
+			-scheme $(SCHEME) \
+			-destination "$(DESTINATION)" \
+			-testLanguage $$language \
+			-only-testing:NotchButlerTests/PanelRenderTests \
+			ENABLE_APP_SANDBOX=NO CODE_SIGN_ENTITLEMENTS= \
+			test || exit 1; \
+	done
+
+STORE_ASSET_DIR ?= $(abspath $(CURDIR)/../docs/appstore)
+
+.PHONY: render-appstore
+render-appstore: ## App Store 스크린샷·홍보 이미지를 ko/en PNG 로 렌더 (docs/appstore)
+	@for language in $(RENDER_LANGUAGES); do \
+		TEST_RUNNER_APPSTORE_RENDER_DIR="$(STORE_ASSET_DIR)" xcodebuild \
+			-workspace $(WORKSPACE) \
+			-scheme $(SCHEME) \
+			-destination "$(DESTINATION)" \
+			-testLanguage $$language \
+			-only-testing:NotchButlerTests/AppStoreRenderTests \
+			ENABLE_APP_SANDBOX=NO CODE_SIGN_ENTITLEMENTS= \
+			test || exit 1; \
+	done
+
 ##@ 정리
 
 .PHONY: clean

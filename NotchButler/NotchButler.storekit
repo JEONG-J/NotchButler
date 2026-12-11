@@ -1,0 +1,32 @@
+{
+  "identifier": "B0A71E55",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "3.99",
+      "familyShareable": true,
+      "internalID": "6700000001",
+      "localizations": [
+        {
+          "description": "All characters and reactions, including future ones",
+          "displayName": "Butler Pass",
+          "locale": "en_US"
+        },
+        {
+          "description": "모든 캐릭터와 알림 반응, 앞으로 추가되는 것까지",
+          "displayName": "집사 패스",
+          "locale": "ko"
+        }
+      ],
+      "productID": "com.app.notchbutler.pass",
+      "referenceName": "Butler Pass",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {},
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

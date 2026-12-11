@@ -36,6 +36,7 @@ final class AppMenu: NSObject, NSPopoverDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePanel)
         updateIcon()
+        model.onCharacterChange = { [weak self] in self?.updateIcon() }
     }
 
     // MARK: - Function
@@ -69,6 +70,7 @@ final class AppMenu: NSObject, NSPopoverDelegate {
     }
 
     private func show(relativeTo rect: NSRect, of view: NSView, preferredEdge: NSRectEdge) {
+        model.store.panelWillOpen()
         let panel = ButlerPanelView(model: model, actions: actions)
         let content = NSHostingController(rootView: panel)
         content.sizingOptions = .preferredContentSize
@@ -101,6 +103,10 @@ final class AppMenu: NSObject, NSPopoverDelegate {
             },
             toggleLoginItem: { [weak self] in
                 self?.toggleLoginItem() ?? false
+            },
+            restorePurchases: { [weak self] in
+                // 패널이 닫혀도 복원은 이어진다. 결과 안내는 패널을 다시 열면 지워진다.
+                Task { await self?.model.store.restore() }
             },
             showAbout: { [weak self] in
                 self?.popover.performClose(nil)

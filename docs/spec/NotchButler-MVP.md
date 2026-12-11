@@ -2,7 +2,7 @@
 
 - 작성: 2026-12-09 · 작성자 제옹(euijjang97)
 - 한 줄: 맥북 노치 속에 작은 고양이 집사가 살고, 알림이 오면 노치 아래로 고개를 내민다.
-- 배포: **DMG 직접 배포**(App Store 아님). 받는 사람은 DMG를 열어 Applications 로 끌어다 놓으면 끝.
+- 배포: **Mac App Store**(2026-12-11 결정). DMG 직접 배포 경로(7장)도 유지한다.
 
 ## 1. 목적과 성공 기준
 
@@ -24,8 +24,7 @@
 
 제외 (하지 않는다)
 - 알림 **내용** 읽기. 도착 사실만 감지한다 (개인정보 이유로 내용에 접근하지 않는다).
-- 사운드, 설정 창, 업데이트 자동 확인, 다국어(한국어 문자열만, 단 `String(localized:)` 로 감싼다), 통계·서버 통신, 분석 SDK.
-- Mac App Store 대응. 샌드박스는 끈다.
+- 사운드, 설정 창, 업데이트 자동 확인, 한국어·영어 밖의 언어, 통계·자체 서버 통신, 분석 SDK. (구매는 4.6 의 StoreKit 만 쓴다.)
 
 ## 3. 플랫폼·빌드 결정 (메인 세션의 결정, 근거 포함)
 
@@ -35,7 +34,7 @@
 | 최소 지원 | macOS 14.0 | 노치 맥은 macOS 12+ 지만 `@Observable` 사용을 위해 14. 더 낮추면 받는 사람이 늘지만 분기 비용이 큼 |
 | 번들 ID | `com.app.notchbutler` (사용자 규칙: `com.app.` 접두사) | |
 | 프로젝트 | 템플릿의 Tuist 를 쓴다(mise 로 설치). 단일 macOS 앱 타깃 + 테스트 타깃. 불필요한 위젯·Watch·Firebase·OAuth·CloudKit 키는 전부 지운다 | 템플릿 규약 유지. Tuist 가 설치 실패하면 `brew install xcodegen` 으로 대체해도 된다(이유를 보고) |
-| 샌드박스 | OFF, Hardened Runtime ON | DMG 직접 배포, 창 목록 조회 |
+| 샌드박스 | ON(`app-sandbox` 만), Hardened Runtime ON | App Store 필수 조건, DMG 공증 조건. 창 목록 감지의 샌드박스 동작은 별도 확인 |
 | 서명 | `Developer ID Application: euichan Jeong (8B8B4462NV)` | 이 맥 키체인에 있음. 공증 프로필은 아직 없음 (7장). 공증 전에는 macOS 15+ 에서 우클릭→열기로 열 수 없다 |
 | 언어 모드 | Swift 6 언어 모드 + 엄격 동시성. UI 는 `@MainActor`, 상태는 `@Observable` | 사용자 규칙 |
 | 경고 | Debug 에 `OTHER_SWIFT_FLAGS = $(inherited) -Werror DeprecatedDeclaration`. deprecated 경고 0개 | 사용자 절대 규칙. 대체 API 는 SDK 헤더로 확인 |
@@ -92,6 +91,20 @@
   햄스터·호랑이·여우는 머리 픽셀 template 이미지. 평소에는 채운 모양, 숨김 중에는 빈 모양.
 - 모든 문구는 줄임표 없이 전부 보여야 한다.
 
+### 4.6 집사 패스 (비소모성 인앱 구매, 2026-12-11 확정)
+- 무료 다운로드 + 상품 하나. ID `com.app.notchbutler.pass`, 비소모성, 가족 공유, 기준가 US$3.99, 표시 이름 "집사 패스" / "Butler Pass".
+- 무료: 고양이(털색 전부), 알림 반응 고개 내밀기·편지 배달, 클릭 하트, 졸기, 숨기기, 로그인 시 실행.
+- 패스: 나머지 캐릭터 7종, 반응 3종, 이후 추가분 전부. 새 case 는 따로 무료로 지정하지 않으면 잠긴다.
+- 권한은 `Transaction.currentEntitlements` 로 계산하고 `Transaction.updates` 를 앱 시작부터 받는다. 검증 실패는 풀지 않고, 환불·가족 공유 해제 시 다시 잠근다.
+- 저장된 선택(UserDefaults)은 덮어쓰지 않는다. 잠긴 값이 저장돼 있으면 화면에 쓰는 값만 고양이·고개 내밀기로 계산한다.
+- 패널: 잠긴 칸은 자물쇠를 달고 그대로 보인다. 누르면 설정을 바꾸지 않고 미리보기 무대에서 재생하고, 무대 아래에
+  "집사 패스로 모두 데려오기 · {현지 가격}"(`Product.displayPrice`)과 "나중에"를 보여 준다. 구매하면 바로 적용한다.
+  상품을 못 불러오면 구매 버튼을 끄고 안내하며, 패널을 다시 열 때 다시 시도한다. 취소·승인 대기·실패는 각각 처리한다.
+- 복원: 패널 하단 "구매 복원"(`AppStore.sync()`). 패스가 있으면 숨긴다.
+- 하지 않는 것: 시작 시 결제창, 팝업, 타이머, 자동 평가 요청, 체험판, 한정 문구.
+- 로컬 테스트 설정은 `NotchButler/NotchButler.storekit`(스킴 Run 액션에 연결, 앱 번들에는 넣지 않음).
+- DMG 직접 배포판에서는 StoreKit 구매가 되지 않는다.
+
 ## 5. 파일·구조 가이드 (구현자 재량, 단 책임은 분리)
 
 - `NotchGeometry` (순수) / `NotificationWatcher` (창 목록 폴링) / `ButlerStateMachine` (순수) / `ButlerWindowController` (NSPanel) / `ButlerView` + `PixelSprite` (SwiftUI) / `Characters/`(캐릭터별 그리드·털색) / `AppMenu` + `ButlerPanelView`.
@@ -109,7 +122,7 @@
 
 - `scripts/make-dmg.sh`: 빌드(Release, Developer ID 서명, Hardened Runtime) → `diskutil image create` 로 DMG(앱 + Applications 바로가기 + 설치 창 배경·배치) → DMG 서명 → (프로필이 있으면) 공증·스테이플 → 결과 경로 출력. 의존 도구는 기본 설치된 것만(`create-dmg` 없음).
 - 공증 자격 증명(Apple ID 앱 암호 또는 API 키)은 **사용자만 넣을 수 있다**. 스크립트는 환경변수 `NOTARY_PROFILE`(키체인 프로필명)이 있을 때만 공증하고, 없으면 "서명만 됨, 공증 안 됨: 받는 사람은 처음 열 때 시스템 설정 → 개인정보 보호 및 보안 → '그래도 열기'가 필요(macOS 15+ 는 우클릭→열기로 안 열림)" 경고를 출력하며 계속한다. 자격 증명을 요구·저장·로그에 남기지 않는다.
-- 설치 창은 픽셀 고양이·노치 배경에 앱과 Applications 아이콘 위치를 고정한다. 배경·앱 아이콘·창 배치는 `scripts/dmg/` 에서 만든다.
+- 설치 창은 픽셀 고양이·노치 배경에 앱과 Applications 아이콘 위치를 고정한다. 배경·창 배치는 `scripts/dmg/` 에서 만든다. 앱 아이콘은 `Resources/AppIcon.icon`(Icon Composer)이다.
 - GitHub Actions(`.github/workflows/release.yml`): `v*` 태그·수동 실행이면 secrets 의 Developer ID 인증서와 App Store Connect API 키로 서명·공증하고, 태그면 초안 릴리스에 첨부한다. `develop` 대상 PR 은 빌드·테스트만 한다. 절차는 `docs/claude/release.md`.
 - 공증 안 된 DMG 의 한계는 README 에 정직하게 적는다. 공증하면 이 '그래도 열기' 단계가 없어진다.
 

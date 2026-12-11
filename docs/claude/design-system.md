@@ -8,7 +8,7 @@
 ## 원칙
 
 - 그림은 전부 `PixelSprite.swift` 의 문자 그리드를 `Canvas` 로 칠한다. 앱 안에서는 이미지 에셋·외부 라이브러리를 쓰지 않는다.
-  예외는 앱 아이콘(`Resources/AppIcon.icns`)과 DMG 배경뿐이며, 둘 다 `scripts/dmg/render.sh` 가 같은 `PixelSprite` 소스로 만든다.
+  예외는 앱 아이콘(`Resources/AppIcon.icon`, Icon Composer Liquid Glass 레이어)과 DMG 배경뿐이다. DMG 배경은 `scripts/dmg/render.sh` 가 같은 `PixelSprite` 소스로 만든다.
 - 한 칸 크기(`NotchLayout.pixel`)는 `floor(노치 높이 / 16)` pt 의 정수다. 14인치 MacBook Pro(노치 높이 33.5pt)에서 2pt.
   정수 pt 라 레티나·비레티나 모두 선명하다. 움직임도 한 칸 단위로 반올림한다.
 - 노치 아래로 내민 머리(`peek`·`greet`·peek 중 `poke`)는 한 칸 더 큰 `NotchLayout.peekPixel`(= pixel + 1, 3pt 면 폭 48pt)로 그린다.

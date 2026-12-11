@@ -112,6 +112,6 @@ struct ReactionStyleTests {
 
         #expect(ButlerModel(defaults: defaults).reactionStyle == .peek)
         defaults.set(ReactionStyle.hang.rawValue, forKey: ButlerModel.reactionStyleKey)
-        #expect(ButlerModel(defaults: defaults).reactionStyle == .hang)
+        #expect(ButlerModel(defaults: defaults, store: Store(hasPass: true)).reactionStyle == .hang)
     }
 }

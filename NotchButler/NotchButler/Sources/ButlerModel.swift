@@ -25,14 +25,26 @@ final class ButlerModel {
     /// 움직임이 없는 동안 화면 갱신 시계를 멈춰 CPU 를 아낀다.
     private(set) var isClockPaused = true
 
-    private(set) var character: ButlerCharacter
-    /// 지금 캐릭터의 털색. 캐릭터마다 따로 기억한다.
-    private(set) var furColor: FurColor
-    /// 알림이 왔을 때 보여 줄 반응
-    private(set) var reactionStyle: ReactionStyle
+    let store: Store
+    /// 눌러 본 잠긴 항목
+    private(set) var lockedPreview: LockedPreview?
+
+    /// 사용자가 고른 값. 패스가 없어도(구매 확인 전 포함) 덮어쓰지 않는다.
+    private var chosenCharacter: ButlerCharacter
+    private var chosenReaction: ReactionStyle
+    /// 캐릭터마다 따로 기억하는 털색
+    private var furColors: [ButlerCharacter: FurColor]
+
+    /// 화면에 쓰는 캐릭터. 잠긴 값이 저장돼 있으면 고양이다.
+    var character: ButlerCharacter { isLocked(chosenCharacter) ? .cat : chosenCharacter }
+    var furColor: FurColor { savedColor(for: character) }
+    /// 알림이 왔을 때 보여 줄 반응. 잠긴 값이 저장돼 있으면 기본 반응이다.
+    var reactionStyle: ReactionStyle { isLocked(chosenReaction) ? .peek : chosenReaction }
 
     /// 상태가 바뀔 때 창이 클릭 영역을 다시 잡도록 알린다.
     @ObservationIgnored var onStateChange: (() -> Void)?
+    /// 구매·환불로 화면의 캐릭터가 바뀔 수 있을 때 메뉴바 아이콘을 다시 그리게 알린다.
+    @ObservationIgnored var onCharacterChange: (() -> Void)?
 
     @ObservationIgnored private let watcher = NotificationWatcher()
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
@@ -50,14 +62,19 @@ final class ButlerModel {
     /// 시연 peek 전에 메뉴가 닫히고 커서를 치울 시간
     private static let demoDelay: Duration = .seconds(3)
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, store: Store = Store()) {
         self.defaults = defaults
-        let character = defaults.string(forKey: Self.characterKey)
+        self.store = store
+        chosenCharacter = defaults.string(forKey: Self.characterKey)
             .flatMap(ButlerCharacter.init(rawValue:)) ?? .cat
-        self.character = character
-        furColor = Self.savedColor(for: character, in: defaults)
-        reactionStyle = defaults.string(forKey: Self.reactionStyleKey)
+        chosenReaction = defaults.string(forKey: Self.reactionStyleKey)
             .flatMap(ReactionStyle.init(rawValue:)) ?? .peek
+        furColors = Dictionary(uniqueKeysWithValues: ButlerCharacter.allCases.map { character in
+            let saved = defaults.string(forKey: Self.colorKey(for: character))
+            let colors = character.art.colors
+            return (character, colors.first { $0.id == saved } ?? colors[0])
+        })
+        store.onPassChange = { [weak self] in self?.passDidChange() }
     }
 
     // MARK: - Function
@@ -110,8 +127,14 @@ final class ButlerModel {
 
     /// 알림 반응을 고르고 곧바로 노치에서 예시를 보여 준다. 재생 중이어도 처음부터 다시 한다.
     /// 숨긴 동안에는 노치 안에서만 나왔다 들어가고, 끝나면 다시 아무것도 그리지 않는다.
+    /// 잠긴 반응은 저장하지도 노치에서 재생하지도 않고 패널 미리보기만 켠다.
     func preview(_ style: ReactionStyle) {
-        reactionStyle = style
+        guard !isLocked(style) else {
+            lockedPreview = .reaction(style)
+            return
+        }
+        lockedPreview = nil
+        chosenReaction = style
         defaults.set(style.rawValue, forKey: Self.reactionStyleKey)
         demoTask?.cancel()
         demoTask = nil
@@ -126,38 +149,56 @@ final class ButlerModel {
         }
     }
 
+    func isLocked(_ character: ButlerCharacter) -> Bool {
+        !store.hasPass && !character.isFree
+    }
+
+    func isLocked(_ style: ReactionStyle) -> Bool {
+        !store.hasPass && !style.isFree
+    }
+
+    func dismissPreview() {
+        lockedPreview = nil
+    }
+
+    /// 눌러 본 항목이 있으면 패스를 얻는 즉시 적용한다.
+    private func passDidChange() {
+        if store.hasPass, let lockedPreview {
+            switch lockedPreview {
+            case .character(let character): select(character)
+            case .reaction(let style): preview(style)
+            }
+        }
+        onCharacterChange?()
+    }
+
     /// 캐릭터를 바꾸면 노치의 모습이 바로 바뀌고, 숨김 중이 아니면 노치에서 나와 인사한다.
     func select(_ character: ButlerCharacter) {
-        guard character != self.character else { return }
-        self.character = character
-        furColor = Self.savedColor(for: character, in: defaults)
+        guard !isLocked(character) else {
+            lockedPreview = .character(character)
+            return
+        }
+        lockedPreview = nil
+        guard character != chosenCharacter else { return }
+        chosenCharacter = character
         defaults.set(character.rawValue, forKey: Self.characterKey)
         guard !isPaused else { return }
         apply(.started, at: .now)
     }
 
     func select(_ color: FurColor) {
-        furColor = color
+        furColors[character] = color
         defaults.set(color.id, forKey: Self.colorKey(for: character))
     }
 
     /// 캐릭터별로 저장된 털색. 캐릭터 고르기 칸의 얼굴 미리보기에도 쓴다.
     func savedColor(for character: ButlerCharacter) -> FurColor {
-        character == self.character ? furColor : Self.savedColor(for: character, in: defaults)
+        furColors[character] ?? character.art.colors[0]
     }
 
     /// 고양이는 캐릭터가 하나이던 때의 키(`furColor`)를 그대로 써서 예전 선택을 잃지 않는다.
     static func colorKey(for character: ButlerCharacter) -> String {
         character == .cat ? "furColor" : "furColor.\(character.rawValue)"
-    }
-
-    private static func savedColor(
-        for character: ButlerCharacter,
-        in defaults: UserDefaults
-    ) -> FurColor {
-        let colors = character.art.colors
-        let saved = defaults.string(forKey: colorKey(for: character))
-        return colors.first { $0.id == saved } ?? colors[0]
     }
 
     func poke() {
