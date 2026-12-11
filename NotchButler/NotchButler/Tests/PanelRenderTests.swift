@@ -35,12 +35,24 @@ struct PanelRenderTests {
                 defaults.set(color.id, forKey: ButlerModel.colorKey(for: character))
                 defaults.set(styles[index % styles.count].rawValue,
                              forKey: ButlerModel.reactionStyleKey)
-                let model = ButlerModel(defaults: defaults)
+                let model = ButlerModel(defaults: defaults, store: Store(hasPass: true))
                 let name = "\(language)-\(character.rawValue)-\(color.id)"
                 try render(model, to: directory.appending(path: "\(name).png"))
             }
         }
-        let paused = ButlerModel(defaults: defaults)
+        // 잠김 상태와 "잠긴 칸 미리보기 + 결제 줄" 상태
+        defaults.removePersistentDomain(forName: suite)
+        let store = Store(displayPrice: language == "ko" ? "₩5,500" : "US$3.99")
+        let locked = ButlerModel(defaults: defaults, store: store)
+        try render(locked, to: directory.appending(path: "\(language)-locked.png"))
+        locked.select(.rabbit)
+        try render(locked, to: directory.appending(path: "\(language)-locked-character.png"))
+        locked.preview(ReactionStyle.hang)
+        try render(locked, to: directory.appending(path: "\(language)-locked-reaction.png"))
+        let unloaded = ButlerModel(defaults: defaults, store: Store())
+        unloaded.select(.fox)
+        try render(unloaded, to: directory.appending(path: "\(language)-locked-noprice.png"))
+        let paused = ButlerModel(defaults: defaults, store: Store(hasPass: true))
         paused.togglePause()
         try render(paused, to: directory.appending(path: "\(language)-paused.png"))
     }
@@ -48,7 +60,7 @@ struct PanelRenderTests {
     private func render(_ model: ButlerModel, to url: URL) throws {
         let actions = PanelActions(
             peekSoon: {}, previewReaction: { _ in }, togglePause: {}, selectCharacter: { _ in },
-            toggleLoginItem: { false }, showAbout: {}, quit: {}
+            toggleLoginItem: { false }, restorePurchases: {}, showAbout: {}, quit: {}
         )
         let view = ButlerPanelView(model: model, actions: actions)
             .background(Color(nsColor: .windowBackgroundColor))

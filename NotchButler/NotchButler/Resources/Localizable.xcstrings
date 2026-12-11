@@ -21,6 +21,23 @@
         }
       }
     },
+    "%@, 잠김" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, locked"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, 잠김"
+          }
+        }
+      }
+    },
     "%@. 누르면 노치에서 예시를 보여 줘요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38,6 +55,23 @@
         }
       }
     },
+    "%@. 누르면 미리보기를 보여 줘요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Click to see a preview"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. 누르면 미리보기를 보여 줘요"
+          }
+        }
+      }
+    },
     "3초 뒤 알림이 온 것처럼 고른 알림 반응을 보여 줘요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -51,6 +85,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "3초 뒤 알림이 온 것처럼 고른 알림 반응을 보여 줘요"
+          }
+        }
+      }
+    },
+    "가격을 불러오는 중이에요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading the price"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가격을 불러오는 중이에요"
+          }
+        }
+      }
+    },
+    "가격을 불러오지 못했어요. 패널을 다시 열면 다시 시도해요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load the price. Reopen this panel to try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가격을 불러오지 못했어요. 패널을 다시 열면 다시 시도해요"
           }
         }
       }
@@ -140,6 +208,57 @@
         }
       }
     },
+    "구매 복원" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Purchases"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구매 복원"
+          }
+        }
+      }
+    },
+    "구매 승인을 기다리고 있어요. 승인되면 바로 데려올게요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for approval. Your new friends arrive as soon as it’s approved."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구매 승인을 기다리고 있어요. 승인되면 바로 데려올게요"
+          }
+        }
+      }
+    },
+    "구매하지 못했어요. 다시 시도해 주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The purchase didn’t go through. Please try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구매하지 못했어요. 다시 시도해 주세요"
+          }
+        }
+      }
+    },
     "긴 귀로 알림을 제일 먼저 들어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -187,6 +306,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "꺼짐"
+          }
+        }
+      }
+    },
+    "나중에" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나중에"
           }
         }
       }
@@ -412,6 +548,40 @@
         }
       }
     },
+    "복원하지 못했어요. 다시 시도해 주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t restore purchases. Please try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복원하지 못했어요. 다시 시도해 주세요"
+          }
+        }
+      }
+    },
+    "복원할 구매 내역이 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s no purchase to restore."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복원할 구매 내역이 없어요"
+          }
+        }
+      }
+    },
     "볼 가득 알림을 모아 와요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -599,6 +769,23 @@
         }
       }
     },
+    "알림 반응 · 눌러서 미리보기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alert reaction · Click to preview"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알림 반응 · 눌러서 미리보기"
+          }
+        }
+      }
+    },
     "알림 반응 · 눌러서 노치에서 보기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -782,6 +969,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "주황"
+          }
+        }
+      }
+    },
+    "집사 패스로 모두 데려오기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get everyone with Butler Pass"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "집사 패스로 모두 데려오기"
+          }
+        }
+      }
+    },
+    "집사 패스로 모두 데려오기 · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get everyone with Butler Pass · %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "집사 패스로 모두 데려오기 · %@"
           }
         }
       }

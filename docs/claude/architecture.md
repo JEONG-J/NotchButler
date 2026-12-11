@@ -14,6 +14,7 @@
 | `NotchButlerApp.swift` | `@main` 앱(빈 `Settings` 장면), `AppDelegate`(모델·메뉴 소유, 창 생성·시작) | — |
 | `AppMenu.swift` | `NSStatusItem`(캐릭터를 따르는 아이콘, 숨김 중 빈 모양)과 `NSPopover`(`.transient`). 아이콘 클릭·캐릭터 우클릭이 같은 패널을 연다. 로그인 항목·정보 창 | — |
 | `ButlerPanelView.swift` | 패널 SwiftUI: 미리보기 무대, 캐릭터 4×2 칸, 털색, 알림 반응 칸, 동작 타일 | — |
+| `Store.swift` | StoreKit 2 집사 패스: 상품·구매·복원·권한(`hasPass`), 무료 항목 정의(`isFree`), `LockedPreview` | 잠금 판정부 순수 |
 | `ReactionStyle.swift` | 알림 반응 5종(이름·설명·패널 그림 순간) | 데이터 |
 | `ButlerModel.swift` | 상태 머신을 시간·입력·알림에 연결. 4Hz 폴링, 깜빡임·꼬리 타이머, 캐릭터·캐릭터별 털색·알림 반응 저장, 반응 예시(`preview(_:)`) | — |
 | `ButlerStateMachine.swift` | `idle`/`greet`/`peek`/`poke`/`sleep` 전이 규칙 | 순수 |
@@ -38,6 +39,14 @@ NSEvent 클릭(패널) ───────────────────
 - `select(_:)` 로 캐릭터를 바꾸면 그 캐릭터의 저장된 털색을 불러오고, 숨김 중이 아니면 `.started` 를 넣어 인사한다.
   `Canvas` 클로저 안에서 읽으면 관찰이 추적되지 않는다.
 - 상태가 실제로 바뀔 때만 `machine` 을 대입해 불필요한 다시 그리기를 막는다.
+
+## 집사 패스 잠금
+
+- `NotchButlerApp` 이 `store.start()` 를 불러 `Transaction.updates` 수신, 권한 계산, 상품 로드를 시작한다.
+- 해제 조건은 상품 ID 일치 + 검증 통과 + `revocationDate == nil` (`Store.unlocks`).
+- `ButlerModel.character`·`furColor`·`reactionStyle` 은 저장된 선택에서 계산한 값이다. 잠겨 있으면 고양이·`peek` 이고 저장값은 그대로 둔다.
+- 잠긴 칸을 고르면 `lockedPreview` 만 바뀐다(저장·노치 예시 없음). 패널 무대가 이를 재생하고, 패스가 생기면 `passDidChange()` 가 그 선택을 적용한다.
+- 구매 흐름: 패널 → `Store.purchase()` → `finish()` → `currentEntitlements` 재계산 → `onPassChange`. 복원은 `AppStore.sync()` 뒤 재계산.
 
 ## 상태 머신
 

@@ -17,6 +17,7 @@ make appstore                        # 아카이브 + 내보내기(업로드하�
 - 내보내기에는 `Apple Distribution`·`Mac Installer Distribution` 인증서와 `com.app.notchbutler` 의 App Store 프로비저닝 프로파일이 필요하다.
   인증서·App ID·프로파일은 사용자가 Xcode Organizer 나 개발자 사이트에서 만든다. 스크립트는 `-allowProvisioningUpdates` 를 쓰지 않는다.
 - 업로드는 Organizer 또는 Transporter 로 사용자가 한다.
+- 집사 패스(StoreKit 구매)는 Mac App Store 배포판에서만 동작한다. 아래 DMG 직접 배포판에서는 구매·복원이 되지 않아 패스 항목이 잠긴 채로 남는다.
 
 ## 워크플로가 하는 일 (DMG)
 

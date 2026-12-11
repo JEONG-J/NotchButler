@@ -124,7 +124,7 @@ struct CharacterSelectionTests {
 
     @Test("처음 켜면 고양이와 첫 번째 털색이다")
     func defaultSelection() {
-        let model = ButlerModel(defaults: makeDefaults())
+        let model = ButlerModel(defaults: makeDefaults(), store: Store(hasPass: true))
         #expect(model.character == .cat)
         #expect(model.furColor == ButlerCharacter.cat.art.colors[0])
     }
@@ -133,7 +133,7 @@ struct CharacterSelectionTests {
     func legacyFurColor() {
         let defaults = makeDefaults()
         defaults.set("tuxedo", forKey: "furColor")
-        let model = ButlerModel(defaults: defaults)
+        let model = ButlerModel(defaults: defaults, store: Store(hasPass: true))
         #expect(model.character == .cat)
         #expect(model.furColor.id == "tuxedo")
     }
@@ -141,13 +141,13 @@ struct CharacterSelectionTests {
     @Test("고른 캐릭터와 캐릭터별 털색을 다시 켜도 기억한다")
     func persistsSelection() {
         let defaults = makeDefaults()
-        let model = ButlerModel(defaults: defaults)
+        let model = ButlerModel(defaults: defaults, store: Store(hasPass: true))
         model.select(ButlerCharacter.cat.art.colors[2])
         model.select(.panda)
         let pandaColor = ButlerCharacter.panda.art.colors[1]
         model.select(pandaColor)
 
-        let reopened = ButlerModel(defaults: defaults)
+        let reopened = ButlerModel(defaults: defaults, store: Store(hasPass: true))
         #expect(reopened.character == .panda)
         #expect(reopened.furColor == pandaColor)
         #expect(reopened.savedColor(for: .cat) == ButlerCharacter.cat.art.colors[2])
@@ -159,7 +159,7 @@ struct CharacterSelectionTests {
         let defaults = makeDefaults()
         defaults.set("rabbit", forKey: "character")
         defaults.set("rainbow", forKey: "furColor.rabbit")
-        let model = ButlerModel(defaults: defaults)
+        let model = ButlerModel(defaults: defaults, store: Store(hasPass: true))
         #expect(model.character == .rabbit)
         #expect(model.furColor == ButlerCharacter.rabbit.art.colors[0])
     }

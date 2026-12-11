@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Function
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        model.store.start()
         let menu = AppMenu(model: model)
         appMenu = menu
         windowController = ButlerWindowController(model: model, menu: menu)

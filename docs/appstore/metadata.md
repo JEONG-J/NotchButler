@@ -37,7 +37,7 @@
 메뉴바,알림,고양이,픽셀아트,도트,데스크톱펫,가상펫,귀여운,캐릭터,시바견,판다,여우,호랑이,펭귄,토끼,햄스터,나비넥타이
 ```
 
-### 설명 — 689/4000자
+### 설명 — 846/4000자
 
 ```text
 노치 집사는 화면 위쪽 노치 옆에 사는 작은 픽셀 집사예요. 빨간 나비넥타이를 맨 집사가 평소엔 노치 옆에 얌전히 앉아 있다가, 알림 배너가 뜨면 노치 아래로 고개를 쏙 내밀어 알려 줘요.
@@ -52,6 +52,12 @@
 • 캐릭터마다 털색 2~3가지
 • 알림 반응 5가지: 고개 내밀기, 깜짝 점프, 손 흔들기, 거꾸로 대롱, 편지 배달
 • 메뉴바 아이콘을 눌러 캐릭터·털색·알림 반응을 고르고, 집사를 잠시 숨기거나 로그인할 때 자동으로 실행하게 할 수 있어요.
+
+■ 무료와 집사 패스 (인앱 구매)
+• 고양이는 무료, 다른 친구들은 집사 패스예요.
+• 무료: 고양이(털색 전부), 알림 반응 고개 내밀기·편지 배달
+• 집사 패스(한 번 구매, 구독 아님): 나머지 캐릭터 7종과 반응 3종, 앞으로 추가되는 것까지
+• 가족 공유를 지원해요.
 
 ■ 알아 두세요
 • 노치가 있는 MacBook 화면에 맞춰 만들었어요. 노치가 없는 화면에서는 화면 위쪽 가운데에 작은 검은 노치 모양을 그리고 그 옆에 앉아요.
@@ -88,7 +94,7 @@ A tiny pixel butler in a bow tie lives by your notch and peeks out when a notifi
 menubar,notification,cat,pixel art,desktop pet,cute,shiba,panda,fox,tiger,penguin,rabbit,hamster
 ```
 
-### 설명 — 1345/4000자
+### 설명 — 1681/4000자
 
 ```text
 Notch Butler is a tiny pixel butler that lives beside the notch at the top of your screen. Wearing a red bow tie, it sits quietly by the notch and peeks out from under it whenever a notification banner appears.
@@ -103,6 +109,12 @@ Notch Butler is a tiny pixel butler that lives beside the notch at the top of yo
 • 2–3 coat colors for each character
 • 5 reactions: Peek Out, Surprise Hop, Hand Wave, Upside Down and Mail Delivery
 • Click the menu bar icon to pick a character, color and reaction, hide the butler for a while, or launch it at login.
+
+■ Free and Butler Pass (in-app purchase)
+• The cat is free. Everyone else comes with Butler Pass.
+• Free: the Cat in every coat color, plus the Peek Out and Mail Delivery reactions
+• Butler Pass (one-time purchase, not a subscription): the other 7 characters, 3 more reactions and everything added later
+• Family Sharing is supported.
 
 ■ Good to know
 • Designed for MacBook displays with a notch. On a screen without one, it draws a small black notch shape at the top center and sits beside it.

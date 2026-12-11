@@ -55,5 +55,20 @@ let project = Project(
             dependencies: [.target(name: "NotchButler")],
             settings: targetSigningSettings
         ),
-    ]
+    ],
+    schemes: [
+        .scheme(
+            name: "NotchButler",
+            buildAction: .buildAction(targets: ["NotchButler"]),
+            testAction: .targets(["NotchButlerTests"]),
+            // Xcode 에서 실행할 때만 로컬 StoreKit 설정으로 집사 패스를 시험한다.
+            runAction: .runAction(
+                executable: "NotchButler",
+                options: .options(storeKitConfigurationPath: "NotchButler.storekit")
+            ),
+            archiveAction: .archiveAction(configuration: .release)
+        ),
+    ],
+    // buildableFolders 밖이라 앱 번들에 들어가지 않는다.
+    additionalFiles: ["NotchButler.storekit"]
 )

@@ -85,10 +85,11 @@ struct AppStoreRenderTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(ButlerCharacter.cat.rawValue, forKey: "character")
         defaults.set(ReactionStyle.wave.rawValue, forKey: ButlerModel.reactionStyleKey)
-        let model = ButlerModel(defaults: defaults)
+        // 스크린샷에는 자물쇠가 없는 해제 상태를 쓴다.
+        let model = ButlerModel(defaults: defaults, store: Store(hasPass: true))
         let actions = PanelActions(
             peekSoon: {}, previewReaction: { _ in }, togglePause: {}, selectCharacter: { _ in },
-            toggleLoginItem: { false }, showAbout: {}, quit: {}
+            toggleLoginItem: { false }, restorePurchases: {}, showAbout: {}, quit: {}
         )
         let view = ButlerPanelView(model: model, actions: actions)
             .background(Color(nsColor: .windowBackgroundColor))
