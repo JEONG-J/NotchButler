@@ -289,7 +289,7 @@ private struct CharacterCell: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .help("\(character.name) — \(character.introduction)")
+        .help(Text(verbatim: "\(character.name) — \(character.introduction)"))
         .accessibilityLabel(Text(character.name))
         .accessibilityHint(Text(character.introduction))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

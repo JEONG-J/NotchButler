@@ -59,7 +59,7 @@ make test        # 테스트
 
 ## 📦 배포
 
-App Store 가 아니라 DMG 로 직접 배포합니다(Developer ID 서명 + Hardened Runtime).
+Mac App Store 로 배포합니다(App Sandbox). DMG 직접 배포 경로(Developer ID 서명 + Hardened Runtime)도 유지합니다. 아래는 DMG 안내입니다.
 
 **설치**: DMG 를 열고 고양이 아이콘을 `Applications` 로 끌어다 놓은 뒤, Applications 에서 실행합니다. Dock 이 아니라 메뉴바에 나타납니다.
 

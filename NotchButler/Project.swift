@@ -14,7 +14,8 @@ let project = Project(
             deploymentTargets: .macOS("14.0"),
             // Tuist 의 macOS 기본 Info.plist 는 없는 Main 스토리보드를 가리키므로 전체를 직접 적는다.
             infoPlist: .dictionary([
-                "CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)",
+                // 한국어·영어가 아닌 시스템(일본어 등)에서는 영어로 보이게 한다. 개발 언어(ko)와 다르다.
+                "CFBundleDevelopmentRegion": "en",
                 "CFBundleExecutable": "$(EXECUTABLE_NAME)",
                 "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
                 "CFBundleInfoDictionaryVersion": "6.0",
@@ -28,6 +29,8 @@ let project = Project(
                 "LSMinimumSystemVersion": "$(MACOSX_DEPLOYMENT_TARGET)",
                 "LSApplicationCategoryType": "public.app-category.entertainment",
                 "NSPrincipalClass": "NSApplication",
+                // 표준 암호화 외의 암호화를 쓰지 않는다(App Store 수출 규정 질문 생략).
+                "ITSAppUsesNonExemptEncryption": false,
                 // 메뉴바 에이전트 — Dock 아이콘·앱 메뉴 없이 메뉴바 아이콘으로만 산다.
                 "LSUIElement": true,
                 "NSHumanReadableCopyright": "© 2026 제옹(euijjang97)",
@@ -36,6 +39,7 @@ let project = Project(
                 "NotchButler/Sources",
                 "NotchButler/Resources",
             ],
+            entitlements: "NotchButler.entitlements",
             settings: targetSigningSettings
         ),
         .target(

@@ -2,7 +2,7 @@
 
 - 작성: 2026-12-09 · 작성자 제옹(euijjang97)
 - 한 줄: 맥북 노치 속에 작은 고양이 집사가 살고, 알림이 오면 노치 아래로 고개를 내민다.
-- 배포: **DMG 직접 배포**(App Store 아님). 받는 사람은 DMG를 열어 Applications 로 끌어다 놓으면 끝.
+- 배포: **Mac App Store**(2026-12-11 결정). DMG 직접 배포 경로(7장)도 유지한다.
 
 ## 1. 목적과 성공 기준
 
@@ -24,8 +24,7 @@
 
 제외 (하지 않는다)
 - 알림 **내용** 읽기. 도착 사실만 감지한다 (개인정보 이유로 내용에 접근하지 않는다).
-- 사운드, 설정 창, 업데이트 자동 확인, 다국어(한국어 문자열만, 단 `String(localized:)` 로 감싼다), 통계·서버 통신, 분석 SDK.
-- Mac App Store 대응. 샌드박스는 끈다.
+- 사운드, 설정 창, 업데이트 자동 확인, 한국어·영어 밖의 언어, 통계·서버 통신, 분석 SDK.
 
 ## 3. 플랫폼·빌드 결정 (메인 세션의 결정, 근거 포함)
 
@@ -35,7 +34,7 @@
 | 최소 지원 | macOS 14.0 | 노치 맥은 macOS 12+ 지만 `@Observable` 사용을 위해 14. 더 낮추면 받는 사람이 늘지만 분기 비용이 큼 |
 | 번들 ID | `com.app.notchbutler` (사용자 규칙: `com.app.` 접두사) | |
 | 프로젝트 | 템플릿의 Tuist 를 쓴다(mise 로 설치). 단일 macOS 앱 타깃 + 테스트 타깃. 불필요한 위젯·Watch·Firebase·OAuth·CloudKit 키는 전부 지운다 | 템플릿 규약 유지. Tuist 가 설치 실패하면 `brew install xcodegen` 으로 대체해도 된다(이유를 보고) |
-| 샌드박스 | OFF, Hardened Runtime ON | DMG 직접 배포, 창 목록 조회 |
+| 샌드박스 | ON(`app-sandbox` 만), Hardened Runtime ON | App Store 필수 조건, DMG 공증 조건. 창 목록 감지의 샌드박스 동작은 별도 확인 |
 | 서명 | `Developer ID Application: euichan Jeong (8B8B4462NV)` | 이 맥 키체인에 있음. 공증 프로필은 아직 없음 (7장). 공증 전에는 macOS 15+ 에서 우클릭→열기로 열 수 없다 |
 | 언어 모드 | Swift 6 언어 모드 + 엄격 동시성. UI 는 `@MainActor`, 상태는 `@Observable` | 사용자 규칙 |
 | 경고 | Debug 에 `OTHER_SWIFT_FLAGS = $(inherited) -Werror DeprecatedDeclaration`. deprecated 경고 0개 | 사용자 절대 규칙. 대체 API 는 SDK 헤더로 확인 |

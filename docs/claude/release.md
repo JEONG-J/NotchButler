@@ -1,11 +1,24 @@
-# 릴리스 — 서명·공증 DMG
+# 릴리스 — Mac App Store · 서명·공증 DMG
 
 > GitHub Actions(`.github/workflows/release.yml`)로 서명·공증한 DMG 를 만드는 방법.
 > 핵심 요약은 `CLAUDE.md` 참고.
 
 - 작성자: 제옹(euijjang97)
 
-## 워크플로가 하는 일
+## Mac App Store
+
+```bash
+cd NotchButler
+TUIST_BUILD_NUMBER=2 make generate   # 업로드마다 빌드 번호를 올린다
+make appstore                        # 아카이브 + 내보내기(업로드하지 않음)
+```
+
+- 아카이브: `build/appstore/NotchButler.xcarchive`, 내보낸 pkg: `build/appstore/export/`. 설정은 `ExportOptions.plist`.
+- 내보내기에는 `Apple Distribution`·`Mac Installer Distribution` 인증서와 `com.app.notchbutler` 의 App Store 프로비저닝 프로파일이 필요하다.
+  인증서·App ID·프로파일은 사용자가 Xcode Organizer 나 개발자 사이트에서 만든다. 스크립트는 `-allowProvisioningUpdates` 를 쓰지 않는다.
+- 업로드는 Organizer 또는 Transporter 로 사용자가 한다.
+
+## 워크플로가 하는 일 (DMG)
 
 | 실행 | 하는 일 |
 |------|---------|

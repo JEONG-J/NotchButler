@@ -21,7 +21,7 @@ Git Flow + **연속 브랜치 파생** 지원
 
 ## 배포
 
-App Store·TestFlight 배포 브랜치는 없다. 배포는 Developer ID 서명 + 공증한 DMG 를 직접 배포하는 방식이다.
+App Store·TestFlight 배포 브랜치는 없다. 배포는 Mac App Store(`make appstore` 뒤 사용자가 업로드)이고, Developer ID 서명 + 공증한 DMG 경로도 유지한다.
 `v*` 태그를 올리면 GitHub Actions 가 초안 릴리스를 만든다. 절차는 `docs/claude/release.md`.
 
 - 공증 자격 증명·비밀번호를 저장소·문서·스크립트에 두지 않는다. 이 맥에서는 사용자가 만든 키체인 프로필(`notarytool store-credentials`)을, CI 에서는 사용자가 등록한 GitHub secrets 를 쓴다.
