@@ -98,10 +98,11 @@ DMG 이미지 생성은 간헐적으로 실패해 `scripts/dmg/create-image.sh` 
 
 | 파일 | 역할 |
 |------|------|
-| `scripts/dmg/main.swift` · `render.sh` | 배경(`background.tiff`)과 앱 아이콘(`AppIcon.icns`) 생성. 고양이는 앱의 `PixelSprite` 소스를 같이 컴파일해 그린다 |
+| `scripts/dmg/main.swift` · `render.sh` | 배경(`background.tiff`) 생성. 고양이는 앱의 `PixelSprite` 소스를 같이 컴파일해 그린다 |
 | `scripts/dmg/layout.sh` | 창 크기·아이콘 위치를 Finder 로 잡아 `scripts/dmg/DS_Store` 로 저장 |
 
 - 그림만 바꾸면 `render.sh`, 아이콘 위치·창 크기·볼륨 이름·배경 파일 이름을 바꾸면 `layout.sh` 도 실행한다.
+- 앱 아이콘은 `NotchButler/NotchButler/Resources/AppIcon.icon`(Icon Composer)이다. actool 이 `Assets.car` 와 대체 `AppIcon.icns` 를 만든다.
 - `layout.sh` 는 Finder 자동화 권한이 필요해 이 맥에서만 실행한다. CI 는 저장된 파일을 복사만 한다.
 
 ## 실패했을 때

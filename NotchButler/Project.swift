@@ -21,8 +21,6 @@ let project = Project(
                 "CFBundleInfoDictionaryVersion": "6.0",
                 "CFBundleName": "$(PRODUCT_NAME)",
                 "CFBundleDisplayName": "노치 집사",
-                // 그림은 `scripts/dmg/render.sh` 가 만든다.
-                "CFBundleIconFile": "AppIcon",
                 "CFBundlePackageType": "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
                 "CFBundleShortVersionString": "$(MARKETING_VERSION)",
                 "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
@@ -40,7 +38,7 @@ let project = Project(
                 "NotchButler/Resources",
             ],
             entitlements: "NotchButler.entitlements",
-            settings: targetSigningSettings
+            settings: appTargetSettings
         ),
         .target(
             name: "NotchButlerTests",

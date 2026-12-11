@@ -122,7 +122,7 @@
 
 - `scripts/make-dmg.sh`: 빌드(Release, Developer ID 서명, Hardened Runtime) → `diskutil image create` 로 DMG(앱 + Applications 바로가기 + 설치 창 배경·배치) → DMG 서명 → (프로필이 있으면) 공증·스테이플 → 결과 경로 출력. 의존 도구는 기본 설치된 것만(`create-dmg` 없음).
 - 공증 자격 증명(Apple ID 앱 암호 또는 API 키)은 **사용자만 넣을 수 있다**. 스크립트는 환경변수 `NOTARY_PROFILE`(키체인 프로필명)이 있을 때만 공증하고, 없으면 "서명만 됨, 공증 안 됨: 받는 사람은 처음 열 때 시스템 설정 → 개인정보 보호 및 보안 → '그래도 열기'가 필요(macOS 15+ 는 우클릭→열기로 안 열림)" 경고를 출력하며 계속한다. 자격 증명을 요구·저장·로그에 남기지 않는다.
-- 설치 창은 픽셀 고양이·노치 배경에 앱과 Applications 아이콘 위치를 고정한다. 배경·앱 아이콘·창 배치는 `scripts/dmg/` 에서 만든다.
+- 설치 창은 픽셀 고양이·노치 배경에 앱과 Applications 아이콘 위치를 고정한다. 배경·창 배치는 `scripts/dmg/` 에서 만든다. 앱 아이콘은 `Resources/AppIcon.icon`(Icon Composer)이다.
 - GitHub Actions(`.github/workflows/release.yml`): `v*` 태그·수동 실행이면 secrets 의 Developer ID 인증서와 App Store Connect API 키로 서명·공증하고, 태그면 초안 릴리스에 첨부한다. `develop` 대상 PR 은 빌드·테스트만 한다. 절차는 `docs/claude/release.md`.
 - 공증 안 된 DMG 의 한계는 README 에 정직하게 적는다. 공증하면 이 '그래도 열기' 단계가 없어진다.
 

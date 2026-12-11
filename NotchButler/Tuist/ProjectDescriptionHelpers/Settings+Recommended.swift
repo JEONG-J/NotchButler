@@ -47,6 +47,21 @@ public let targetSigningSettings: Settings = .settings(
     base: ["CODE_SIGN_IDENTITY": "Developer ID Application"]
 )
 
+/// 앱 타깃 설정 — 서명에 더해 아이콘(`Resources/AppIcon.icon`)을 컴파일한다.
+///
+/// - `ASSETCATALOG_COMPILER_APPICON_NAME`: 확장자를 뺀 `.icon` 파일 이름. actool 이 Info.plist 의 아이콘 키를 넣는다.
+/// - `ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR`: 기본값은 대체 `AppIcon.icns` 에 일부 크기만 담는다.
+///   macOS 26 미만과 App Store 검증에 필요한 512pt@2x 까지 넣으려면 `all` 이어야 한다.
+/// - `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME`: 강조색 에셋이 없으므로 비워 actool 경고를 막는다.
+public let appTargetSettings: Settings = .settings(
+    base: [
+        "CODE_SIGN_IDENTITY": "Developer ID Application",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR": "all",
+        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
+    ]
+)
+
 /// 프로젝트 전역 옵션 — 개발 지역을 한국어로 고정한다.
 ///
 /// Tuist 기본값은 `en`이라 시스템 제공 UI(정보 패널 등)가 영어로 표시된다.

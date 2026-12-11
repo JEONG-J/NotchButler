@@ -4,10 +4,10 @@
 //
 //  Created by 제옹(euijjang97) on 12/10/26.
 //
-//  DMG 설치 창 배경과 앱 아이콘을 그린다. `render.sh` 가 앱의 PixelSprite·Characters 소스와 함께 컴파일하므로
+//  DMG 설치 창 배경을 그린다. `render.sh` 가 앱의 PixelSprite·Characters 소스와 함께 컴파일하므로
 //  고양이의 모양·색은 앱과 항상 같다.
 //
-//  사용법: render <배경 출력 폴더> <iconset 출력 폴더>
+//  사용법: render <배경 출력 폴더>
 
 import AppKit
 import SwiftUI
@@ -131,36 +131,15 @@ func drawBackground(_ context: CGContext) {
     )
 }
 
-// MARK: - 앱 아이콘
-
-/// 1024 기준. macOS 아이콘 격자(824 둥근 사각형, 바깥 100 여백)를 따른다.
-func drawIcon(_ context: CGContext) {
-    let plate = CGRect(x: 100, y: 100, width: 824, height: 824)
-    context.addPath(CGPath(roundedRect: plate, cornerWidth: 185, cornerHeight: 185, transform: nil))
-    context.clip()
-    context.setFillColor(rgb(0xFFE3BC).cgColor)
-    context.fill(plate)
-    fillNotch(CGRect(x: 172, y: 100, width: 680, height: 230), radius: 70, in: context)
-    drawPeekingCat(centerX: 512, ledge: 330, pixel: 32, in: context)
-}
-
 // MARK: - 출력
 
 let arguments = CommandLine.arguments
-guard arguments.count == 3 else {
-    fatalError("사용법: render <배경 출력 폴더> <iconset 출력 폴더>")
+guard arguments.count == 2 else {
+    fatalError("사용법: render <배경 출력 폴더>")
 }
 for (suffix, scale) in [("", 1.0), ("@2x", 2.0)] {
     render(
         size: CGSize(width: 640, height: 440), scale: scale,
         to: "\(arguments[1])/background\(suffix).png", draw: drawBackground
     )
-}
-for points in [16, 32, 128, 256, 512] {
-    for (suffix, scale) in [("", 1), ("@2x", 2)] {
-        render(
-            size: CGSize(width: 1024, height: 1024), scale: CGFloat(points * scale) / 1024,
-            to: "\(arguments[2])/icon_\(points)x\(points)\(suffix).png", draw: drawIcon
-        )
-    }
 }

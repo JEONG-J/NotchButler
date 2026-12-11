@@ -48,7 +48,7 @@ NotchButler/
 │   └── Settings+Recommended.swift     # 프로젝트 공통 빌드 설정·서명·옵션
 └── NotchButler/
     ├── Sources/                       # 앱 소스 (buildableFolders)
-    ├── Resources/                     # 앱 아이콘 (buildableFolders)
+    ├── Resources/                     # 앱 아이콘 `AppIcon.icon`·문자열 (buildableFolders)
     └── Tests/                         # Swift Testing (buildableFolders)
 ```
 
