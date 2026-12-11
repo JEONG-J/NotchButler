@@ -15,6 +15,8 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
     case hamster
     case penguin
     case panda
+    case tiger
+    case fox
 
     // MARK: - Property
 
@@ -28,6 +30,8 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .hamster: String(localized: "햄스터")
         case .penguin: String(localized: "펭귄")
         case .panda: String(localized: "판다")
+        case .tiger: String(localized: "호랑이")
+        case .fox: String(localized: "여우")
         }
     }
 
@@ -40,6 +44,8 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .hamster: String(localized: "볼 가득 알림을 모아 와요")
         case .penguin: String(localized: "턱시도가 원래 옷인 정통 집사")
         case .panda: String(localized: "느긋하다가도 알림엔 벌떡 일어나요")
+        case .tiger: String(localized: "어흥! 알림이 오면 씩씩하게 알려 줘요")
+        case .fox: String(localized: "눈치 빠르게 알림을 먼저 알아채요")
         }
     }
 
@@ -52,6 +58,7 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .hamster: nil
         case .penguin: "bird"
         case .panda: "teddybear"
+        case .tiger, .fox: nil
         }
     }
 
@@ -63,6 +70,8 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .hamster: .hamster
         case .penguin: .penguin
         case .panda: .panda
+        case .tiger: .tiger
+        case .fox: .fox
         }
     }
 }
