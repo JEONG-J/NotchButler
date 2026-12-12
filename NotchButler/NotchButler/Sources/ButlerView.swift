@@ -14,6 +14,7 @@ struct ButlerView: View {
 
     let model: ButlerModel
     let layout: NotchLayout
+    let onHitRectChange: (CGRect) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -38,8 +39,12 @@ struct ButlerView: View {
                 paused: model.isClockPaused
             )
         ) { timeline in
+            let frame = scene.frame(at: timeline.date)
             Canvas { context, size in
-                scene.draw(in: &context, size: size, now: timeline.date)
+                scene.draw(in: &context, size: size, frame: frame)
+            }
+            .onChange(of: frame.hitRect, initial: true) { _, rect in
+                onHitRectChange(rect)
             }
         }
         .frame(width: layout.panelFrame.width, height: layout.panelFrame.height)
@@ -240,7 +245,17 @@ struct ButlerScene {
 
     // MARK: - Function
 
+    /// 같은 시점의 배치를 그리기와 입력 처리에 함께 쓴다.
+    struct Frame {
+        let hitRect: CGRect
+        let draw: (inout GraphicsContext) -> Void
+    }
+
     func draw(in context: inout GraphicsContext, size: CGSize, now: Date) {
+        draw(in: &context, size: size, frame: frame(at: now))
+    }
+
+    func draw(in context: inout GraphicsContext, size: CGSize, frame: Frame) {
         // 숨긴 동안에는 패널에서 누른 알림 반응 예시(peek)만 그린다.
         guard !isPaused || machine.state == .peek else { return }
         let notch = layout.notchInPanel
@@ -253,11 +268,22 @@ struct ButlerScene {
         visible.addRect(notch)
         context.clip(to: visible, style: FillStyle(eoFill: true))
 
-        let elapsed = now.timeIntervalSince(machine.enteredAt)
+        frame.draw(&context)
+    }
+
+    func frame(at now: Date) -> Frame {
+        let elapsed = max(0, now.timeIntervalSince(machine.enteredAt))
         let remaining = machine.endsAt.map { $0.timeIntervalSince(now) } ?? 0
         switch machine.state {
         case .idle:
-            drawIdle(elapsed: elapsed, in: &context)
+            // 노치 안에 있다가 돌아왔으면 노치에서 미끄러져 나온다.
+            let linear = min(elapsed / (PeekPose.frame * 3), 1)
+            let slide = machine.previousState.isInNotch && !reduceMotion
+                ? CGFloat((1 - linear) * (1 - linear)) : 0
+            let body = layout.sitting(slide: slide)
+            return Frame(hitRect: isPaused ? .null : body.hitRect) { context in
+                drawIdle(at: body.origin, sliding: slide > 0, in: &context)
+            }
         case .peek, .greet:
             let isGreeting = machine.state == .greet
             let pose = PeekPose.make(
@@ -269,36 +295,56 @@ struct ButlerScene {
                 startsInNotch: isGreeting || isPaused || machine.previousState.isInNotch,
                 reduceMotion: reduceMotion
             )
-            drawPeek(pose, in: &context)
+            let placement = pose.slide.map { layout.sitting(slide: $0) } ?? layout.peeking(
+                hiddenRows: pose.hiddenHeadRows,
+                shift: pose.headShift,
+                holdsLetter: pose.holdsLetter
+            )
+            return Frame(hitRect: isPaused ? .null : placement.hitRect) { context in
+                drawPeek(pose, at: placement.origin, in: &context)
+            }
         case .poke(let fromPeek):
-            drawPoke(elapsed: elapsed, remaining: remaining, fromPeek: fromPeek, in: &context)
+            let surprised = elapsed < Constants.surpriseDuration
+            let offsets = Constants.shakeOffsets
+            let shake = surprised && !reduceMotion
+                ? offsets[min(Int(elapsed / PeekPose.frame), offsets.count - 1)] : 0
+            let retract = reduceMotion ? nil : PeekPose.retracting(remaining: remaining)
+            let hop: CGFloat = !reduceMotion && elapsed < 0.15 ? -layout.pixel : 0
+            let placement = fromPeek
+                ? layout.peeking(hiddenRows: retract?.head ?? 0, shift: shake)
+                : layout.sitting(lift: hop, shift: shake)
+            return Frame(hitRect: isPaused ? .null : placement.hitRect) { context in
+                drawPoke(
+                    at: placement.origin, elapsed: elapsed, hiddenPawRows: retract?.paw ?? 0,
+                    fromPeek: fromPeek, in: &context
+                )
+            }
         case .sleep:
-            drawSleep(elapsed: elapsed, in: &context)
+            let body = layout.sitting()
+            return Frame(hitRect: isPaused ? .null : body.hitRect) { context in
+                drawSleep(at: body.origin, elapsed: elapsed, in: &context)
+            }
         }
     }
 
-    private func drawIdle(elapsed: TimeInterval, in context: inout GraphicsContext) {
-        // 노치 안에 있다가 돌아왔으면 노치에서 미끄러져 나온다.
-        var slide: CGFloat = 0
-        if machine.previousState.isInNotch, !reduceMotion {
-            let linear = min(max(elapsed / (PeekPose.frame * 3), 0), 1)
-            slide = CGFloat((1 - linear) * (1 - linear))
-        }
+    private func drawIdle(at origin: CGPoint, sliding: Bool, in context: inout GraphicsContext) {
         let sprite = PixelSprite.sitting(
             art,
             eyes: isBlinking ? .closed : .open(look: 0),
             tailFrame: tailFrame,
             mouthOpen: false
         )
-        drawSitting(sprite, slide: slide, in: &context)
+        drawSitting(sprite, at: origin, sliding: sliding, in: &context)
     }
 
-    private func drawPeek(_ pose: PeekPose, in context: inout GraphicsContext) {
+    private func drawPeek(
+        _ pose: PeekPose, at origin: CGPoint, in context: inout GraphicsContext
+    ) {
         if let slide = pose.slide {
             let sprite = PixelSprite.sitting(
                 art, eyes: .open(look: 1), tailFrame: 0, mouthOpen: false
             )
-            drawSitting(sprite, slide: slide, in: &context)
+            drawSitting(sprite, at: origin, sliding: slide > 0, in: &context)
             return
         }
         let eyes: PixelSprite.Eyes
@@ -327,55 +373,40 @@ struct ButlerScene {
         if pose.isUpsideDown {
             sprite.reverse()
         }
-        let head = drawPeekHead(
-            sprite,
-            hiddenRows: pose.hiddenHeadRows,
-            shift: pose.headShift,
-            in: &context
-        )
+        PixelSprite.draw(sprite, at: origin, pixel: layout.peekPixel, fur: furColor, in: &context)
         if pose.showsExclamation {
-            drawExclamation(rightOf: head, in: &context)
+            drawExclamation(rightOf: origin, in: &context)
         }
     }
 
     private func drawPoke(
+        at origin: CGPoint,
         elapsed: TimeInterval,
-        remaining: TimeInterval,
+        hiddenPawRows: Int,
         fromPeek: Bool,
         in context: inout GraphicsContext
     ) {
         let surprised = elapsed < Constants.surpriseDuration
         let eyes: PixelSprite.Eyes = surprised ? .surprised : .closed
-        var shake = 0
-        if surprised, !reduceMotion {
-            let offsets = Constants.shakeOffsets
-            shake = offsets[min(Int(elapsed / PeekPose.frame), offsets.count - 1)]
-        }
         let pixel: CGFloat
         // 하트를 띄우는 기준 — 떨기·거두기와 상관없이 제자리 머리의 좌상단
         let headOrigin: CGPoint
         if fromPeek {
             pixel = layout.peekPixel
-            let retract = reduceMotion ? nil : PeekPose.retracting(remaining: remaining)
-            drawPaws(hiddenRows: retract?.paw ?? 0, reaching: false, raised: nil, in: &context)
-            let head = drawPeekHead(
-                PixelSprite.peek(art, eyes: eyes, mouthOpen: surprised),
-                hiddenRows: retract?.head ?? 0,
-                shift: shake,
-                in: &context
-            )
+            drawPaws(hiddenRows: hiddenPawRows, reaching: false, raised: nil, in: &context)
+            let sprite = PixelSprite.peek(art, eyes: eyes, mouthOpen: surprised)
+            PixelSprite.draw(sprite, at: origin, pixel: pixel, fur: furColor, in: &context)
             if surprised {
-                drawExclamation(rightOf: head, in: &context)
+                drawExclamation(rightOf: origin, in: &context)
                 return
             }
             headOrigin = layout.peekOrigin
         } else {
             pixel = layout.pixel
-            let hop: CGFloat = surprised && !reduceMotion && elapsed < 0.15 ? -pixel : 0
             let sprite = PixelSprite.sitting(
                 art, eyes: eyes, tailFrame: 0, mouthOpen: surprised
             )
-            drawSitting(sprite, slide: 0, lift: hop, shift: shake, in: &context)
+            drawSitting(sprite, at: origin, in: &context)
             headOrigin = CGPoint(
                 x: layout.sittingOrigin.x + CGFloat(PixelSprite.tailColumns) * pixel,
                 y: layout.sittingOrigin.y
@@ -409,11 +440,12 @@ struct ButlerScene {
         )
     }
 
-    private func drawSleep(elapsed: TimeInterval, in context: inout GraphicsContext) {
+    private func drawSleep(
+        at origin: CGPoint, elapsed: TimeInterval, in context: inout GraphicsContext
+    ) {
         let pixel = layout.pixel
         let sprite = PixelSprite.sitting(art, eyes: .closed, tailFrame: 0, mouthOpen: false)
-        drawSitting(sprite, slide: 0, in: &context)
-        let origin = layout.sittingOrigin
+        drawSitting(sprite, at: origin, in: &context)
         let showsBigZ = reduceMotion || Int(elapsed / Constants.zzzStepDuration) % 2 == 1
         let smallZ = CGPoint(x: origin.x - 1 * pixel, y: origin.y + 6 * pixel)
         PixelSprite.draw(PixelSprite.smallZ, at: smallZ, pixel: pixel, fur: furColor, in: &context)
@@ -423,30 +455,21 @@ struct ButlerScene {
         }
     }
 
-    /// `slide` 0 이면 제자리, 1 이면 노치 안으로 완전히 들어간 위치. `shift` 는 좌우로 옮길 칸 수
     private func drawSitting(
         _ sprite: PixelSprite.Grid,
-        slide: CGFloat,
-        lift: CGFloat = 0,
-        shift: Int = 0,
+        at origin: CGPoint,
+        sliding: Bool = false,
         in context: inout GraphicsContext
     ) {
         let pixel = layout.pixel
-        let distance = CGFloat(PixelSprite.sittingWidth) * pixel * slide
-        let origin = CGPoint(
-            x: layout.sittingOrigin.x + ((distance / pixel).rounded() + CGFloat(shift)) * pixel,
-            y: layout.sittingOrigin.y + lift
-        )
-        guard slide > 0 else {
+        guard sliding else {
             PixelSprite.draw(sprite, at: origin, pixel: pixel, fur: furColor, in: &context)
             return
         }
         // 미끄러지는 동안 노치 왼쪽 변을 아래로 연장한 선의 오른쪽을 잘라
         // 다리·꼬리도 노치 "문" 으로 같이 사라지게 한다.
         var doorway = context
-        doorway.clip(to: Path(CGRect(
-            x: 0, y: 0, width: layout.notchInPanel.minX, height: layout.panelFrame.height
-        )))
+        doorway.clip(to: Path(layout.doorway))
         PixelSprite.draw(sprite, at: origin, pixel: pixel, fur: furColor, in: &doorway)
     }
 
@@ -480,22 +503,6 @@ struct ButlerScene {
         )
         let paw = reaching ? PixelSprite.reachingPaw(art) : PixelSprite.paw(art)
         PixelSprite.draw(paw, at: right, pixel: pixel, fur: furColor, in: &context)
-    }
-
-    /// 내민 머리를 그리고 그 좌상단을 돌려준다. `hiddenRows` 만큼 노치 안에 숨어 있다.
-    private func drawPeekHead(
-        _ sprite: PixelSprite.Grid,
-        hiddenRows: Int,
-        shift: Int,
-        in context: inout GraphicsContext
-    ) -> CGPoint {
-        let pixel = layout.peekPixel
-        let origin = CGPoint(
-            x: layout.peekOrigin.x + CGFloat(shift) * pixel,
-            y: layout.peekOrigin.y - CGFloat(hiddenRows) * pixel
-        )
-        PixelSprite.draw(sprite, at: origin, pixel: pixel, fur: furColor, in: &context)
-        return origin
     }
 
     /// 내민 머리 오른쪽(알림 배너가 뜨는 쪽) 17열·5행에 `!` 를 띄운다.

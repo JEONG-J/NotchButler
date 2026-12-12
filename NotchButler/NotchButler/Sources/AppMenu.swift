@@ -10,6 +10,21 @@ import ServiceManagement
 import SwiftUI
 import os
 
+/// 변경에 실패해도 실제로 켜져 있는지와 승인 필요 여부는 따로 표시한다.
+struct LoginItemState {
+    let status: SMAppService.Status
+    let hasFailed: Bool
+
+    var isEnabled: Bool { status == .enabled }
+    var needsApproval: Bool { status == .requiresApproval }
+
+    init(status: SMAppService.Status, requestedEnabled: Bool? = nil, didFail: Bool = false) {
+        self.status = status
+        let unchanged = requestedEnabled.map { $0 != (status == .enabled) } ?? false
+        hasFailed = status != .requiresApproval && (didFail || unchanged || status == .notFound)
+    }
+}
+
 /// 메뉴바 아이콘과 카드형 패널(`NSPopover`). 캐릭터 우클릭도 같은 패널을 캐릭터 옆에 띄운다.
 @MainActor
 final class AppMenu: NSObject, NSPopoverDelegate {
@@ -52,6 +67,8 @@ final class AppMenu: NSObject, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         closedAt = .now
+        model.panelDidClose()
+        model.store.panelDidClose()
         statusItem.button?.highlight(false)
         onPanelWindowChange?(nil)
         // 닫힌 동안 미리보기 애니메이션이 돌지 않도록 내용을 내린다.
@@ -71,7 +88,10 @@ final class AppMenu: NSObject, NSPopoverDelegate {
 
     private func show(relativeTo rect: NSRect, of view: NSView, preferredEdge: NSRectEdge) {
         model.store.panelWillOpen()
-        let panel = ButlerPanelView(model: model, actions: actions)
+        let panel = ButlerPanelView(
+            model: model, actions: actions,
+            loginItem: LoginItemState(status: SMAppService.mainApp.status)
+        )
         let content = NSHostingController(rootView: panel)
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
@@ -102,10 +122,13 @@ final class AppMenu: NSObject, NSPopoverDelegate {
                 self?.updateIcon()
             },
             toggleLoginItem: { [weak self] in
-                self?.toggleLoginItem() ?? false
+                self?.toggleLoginItem() ?? LoginItemState(status: SMAppService.mainApp.status)
+            },
+            openLoginItems: {
+                SMAppService.openSystemSettingsLoginItems()
             },
             restorePurchases: { [weak self] in
-                // 패널이 닫혀도 복원은 이어진다. 결과 안내는 패널을 다시 열면 지워진다.
+                // 패널이 닫혀도 복원은 이어지고 결과는 다시 열었을 때 확인할 수 있다.
                 Task { await self?.model.store.restore() }
             },
             showAbout: { [weak self] in
@@ -156,17 +179,21 @@ final class AppMenu: NSObject, NSPopoverDelegate {
     }
 
     /// 로그인 항목을 켜거나 끄고 바뀐 상태를 돌려준다.
-    private func toggleLoginItem() -> Bool {
+    private func toggleLoginItem() -> LoginItemState {
+        let service = SMAppService.mainApp
+        let enable = service.status != .enabled
+        var didFail = false
         do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
+            if enable {
+                try service.register()
             } else {
-                try SMAppService.mainApp.register()
+                try service.unregister()
             }
         } catch {
+            didFail = true
             logger.error("로그인 항목 변경 실패: \(error.localizedDescription, privacy: .public)")
         }
-        return SMAppService.mainApp.status == .enabled
+        return LoginItemState(status: service.status, requestedEnabled: enable, didFail: didFail)
     }
 
     private func showAbout() {

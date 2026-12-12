@@ -17,6 +17,16 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
     case panda
     case tiger
     case fox
+    case bear
+    case koala
+    case pig
+    case frog
+    case chick
+    case owl
+    case raccoon
+    case sheep
+    case unicorn
+    case dragon
 
     // MARK: - Property
 
@@ -32,6 +42,16 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .panda: String(localized: "판다")
         case .tiger: String(localized: "호랑이")
         case .fox: String(localized: "여우")
+        case .bear: String(localized: "곰")
+        case .koala: String(localized: "코알라")
+        case .pig: String(localized: "돼지")
+        case .frog: String(localized: "개구리")
+        case .chick: String(localized: "병아리")
+        case .owl: String(localized: "부엉이")
+        case .raccoon: String(localized: "너구리")
+        case .sheep: String(localized: "양")
+        case .unicorn: String(localized: "유니콘")
+        case .dragon: String(localized: "아기 용")
         }
     }
 
@@ -46,6 +66,16 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .panda: String(localized: "느긋하다가도 알림엔 벌떡 일어나요")
         case .tiger: String(localized: "어흥! 알림이 오면 씩씩하게 알려 줘요")
         case .fox: String(localized: "눈치 빠르게 알림을 먼저 알아채요")
+        case .bear: String(localized: "듬직하게 앉아 알림을 지켜요")
+        case .koala: String(localized: "졸다가도 알림 소리엔 눈을 떠요")
+        case .pig: String(localized: "킁킁, 알림 냄새를 제일 잘 맡아요")
+        case .frog: String(localized: "개굴! 큰 눈으로 알림을 먼저 봐요")
+        case .chick: String(localized: "삐약! 작지만 알림은 크게 알려요")
+        case .owl: String(localized: "밤늦은 알림도 놓치지 않아요")
+        case .raccoon: String(localized: "눈가 가면을 쓴 야무진 집사")
+        case .sheep: String(localized: "폭신한 털 속에 알림을 모아 둬요")
+        case .unicorn: String(localized: "반짝이는 뿔로 알림을 가리켜요")
+        case .dragon: String(localized: "아직 불은 못 뿜어도 알림은 꼭 챙겨요")
         }
     }
 
@@ -58,7 +88,9 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .hamster: nil
         case .penguin: "bird"
         case .panda: "teddybear"
-        case .tiger, .fox: nil
+        case .tiger, .fox, .bear, .koala, .pig, .frog, .chick, .owl, .raccoon, .sheep,
+             .unicorn, .dragon:
+            nil
         }
     }
 
@@ -72,6 +104,16 @@ enum ButlerCharacter: String, CaseIterable, Identifiable, Sendable {
         case .panda: .panda
         case .tiger: .tiger
         case .fox: .fox
+        case .bear: .bear
+        case .koala: .koala
+        case .pig: .pig
+        case .frog: .frog
+        case .chick: .chick
+        case .owl: .owl
+        case .raccoon: .raccoon
+        case .sheep: .sheep
+        case .unicorn: .unicorn
+        case .dragon: .dragon
         }
     }
 }

@@ -17,7 +17,14 @@ final class ButlerWindowController {
     private let model: ButlerModel
     private let menu: AppMenu
     private let panel: NSPanel
-    private let hostingView: NSHostingView<ButlerView>
+    private lazy var hostingView = NSHostingView(rootView: overlay)
+    private var hitRect = CGRect.null
+    private var overlay: ButlerView {
+        ButlerView(model: model, layout: layout) { [weak self] rect in
+            self?.hitRect = rect
+            self?.updateMouseHandling()
+        }
+    }
     private var layout: NotchLayout
     /// 이벤트 모니터 토큰. 앱이 끝날 때까지 유지한다.
     private var eventMonitors: [Any] = []
@@ -45,7 +52,6 @@ final class ButlerWindowController {
         panel.ignoresMouseEvents = true
         panel.acceptsMouseMovedEvents = true
 
-        hostingView = NSHostingView(rootView: ButlerView(model: model, layout: layout))
         hostingView.sizingOptions = []
         panel.contentView = hostingView
         panel.setFrame(layout.panelFrame, display: false)
@@ -79,13 +85,16 @@ final class ButlerWindowController {
         if let local = NSEvent.addLocalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDown, .rightMouseDown],
             handler: { [weak self] event in
-                // NSEvent 는 Sendable 이 아니라 격리 경계를 넘기지 않고 종류·창만 넘긴다.
+                // NSEvent 는 Sendable 이 아니라 격리 경계를 넘기지 않고 종류·창·위치만 넘긴다.
                 let wantsMenu = event.type == .rightMouseDown
                     || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
                 let isClick = event.type == .leftMouseDown && !wantsMenu
                 let window = event.window
+                let location = event.locationInWindow
                 let consumed = MainActor.assumeIsolated {
-                    self?.handleLocal(isClick: isClick, wantsMenu: wantsMenu, in: window) ?? false
+                    self?.handleLocal(
+                        isClick: isClick, wantsMenu: wantsMenu, in: window, at: location
+                    ) ?? false
                 }
                 return consumed ? nil : event
             }
@@ -95,23 +104,27 @@ final class ButlerWindowController {
     }
 
     /// 패널 클릭이면 캐릭터를 찌르거나(왼쪽) 설정 패널을 띄우고(오른쪽·Control) 이벤트를 소비한다(`true`).
-    private func handleLocal(isClick: Bool, wantsMenu: Bool, in window: NSWindow?) -> Bool {
-        if wantsMenu, window === panel {
-            // 이벤트 모니터 안에서 창을 띄우지 않도록 다음 런루프로 미룬다.
-            Task { [weak self] in self?.showPanelAtCat() }
-            return true
+    private func handleLocal(
+        isClick: Bool, wantsMenu: Bool, in window: NSWindow?, at location: CGPoint
+    ) -> Bool {
+        guard isClick || wantsMenu, window === panel,
+              isOverCat(at: panel.convertPoint(toScreen: location)) else {
+            updateMouseHandling()
+            return false
         }
-        if isClick, window === panel {
+        if wantsMenu {
+            // 다음 런루프에 창을 띄우되, 위치는 클릭한 프레임을 따른다.
+            let anchor = hitRect
+            Task { [weak self] in self?.showPanelAtCat(anchor) }
+        } else {
             model.poke()
-            return true
         }
-        updateMouseHandling()
-        return false
+        return true
     }
 
-    /// 메뉴바 패널을 캐릭터 옆에 띄운다. `catRect` 는 SwiftUI(위가 0) 좌표라 뒤집어 넘긴다.
-    private func showPanelAtCat() {
-        var rect = layout.catRect(for: model.machine.state)
+    /// 클릭한 프레임은 SwiftUI(위가 0) 좌표라 뷰에 맞게 뒤집어 넘긴다.
+    private func showPanelAtCat(_ anchor: CGRect) {
+        var rect = anchor
         if !hostingView.isFlipped {
             rect.origin.y = hostingView.bounds.height - rect.maxY
         }
@@ -129,12 +142,16 @@ final class ButlerWindowController {
         panel.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
     }
 
+    private func isOverCat(at point: CGPoint) -> Bool {
+        guard !model.isPaused, !hitRect.isEmpty else { return false }
+        return layout.screenRect(fromPanel: hitRect).contains(point)
+    }
+
     /// 마우스가 고양이 위에 있을 때만 패널이 클릭을 받는다.
     private func updateMouseHandling() {
-        let catRect = layout.screenRect(fromPanel: layout.catRect(for: model.machine.state))
-        let isOverCat = !model.isPaused && catRect.contains(NSEvent.mouseLocation)
-        if panel.ignoresMouseEvents == isOverCat {
-            panel.ignoresMouseEvents = !isOverCat
+        let shouldIgnore = !isOverCat(at: NSEvent.mouseLocation)
+        if panel.ignoresMouseEvents != shouldIgnore {
+            panel.ignoresMouseEvents = shouldIgnore
         }
     }
 
@@ -142,7 +159,7 @@ final class ButlerWindowController {
     private func relayout() {
         guard let next = NotchLayout.current(), next != layout else { return }
         layout = next
-        hostingView.rootView = ButlerView(model: model, layout: next)
+        hostingView.rootView = overlay
         panel.setFrame(next.panelFrame, display: true)
         updateMouseHandling()
     }

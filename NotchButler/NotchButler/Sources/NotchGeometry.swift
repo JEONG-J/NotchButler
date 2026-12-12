@@ -11,7 +11,7 @@ import AppKit
 ///
 /// 좌표 규칙
 /// - `notchRect`·`panelFrame`: AppKit 화면 좌표(좌하단 원점, y 위로 증가).
-/// - `notchInPanel`·`catRect(for:)`: 창 안 SwiftUI 좌표(좌상단 원점, y 아래로 증가).
+/// - `notchInPanel`·`Placement`: 창 안 SwiftUI 좌표(좌상단 원점, y 아래로 증가).
 struct NotchLayout: Equatable {
 
     // MARK: - Property
@@ -106,23 +106,47 @@ struct NotchLayout: Equatable {
         max(1, (notchHeight / 16).rounded(.down))
     }
 
-    /// 상태별로 고양이가 보이는 영역(창 좌표). 이 영역에서만 클릭을 받는다.
-    func catRect(for state: ButlerState) -> CGRect {
-        if state.isInNotch {
-            return CGRect(
-                x: peekOrigin.x,
-                y: notchInPanel.maxY,
-                width: CGFloat(PixelSprite.peekWidth) * peekPixel,
-                height: CGFloat(PixelSprite.peekHeight - 1) * peekPixel
-            )
-        }
-        // 왼쪽 3칸은 꼬리 자리라 클릭 영역에서 뺀다.
-        return CGRect(
-            x: sittingOrigin.x + CGFloat(PixelSprite.tailColumns) * pixel,
-            y: sittingOrigin.y,
+    /// 그림의 시작점과 잘린 뒤 클릭할 수 있는 몸 또는 머리 영역.
+    struct Placement {
+        let origin: CGPoint
+        let hitRect: CGRect
+    }
+
+    var doorway: CGRect {
+        CGRect(x: 0, y: 0, width: notchInPanel.minX, height: panelFrame.height)
+    }
+
+    func sitting(slide: CGFloat = 0, lift: CGFloat = 0, shift: Int = 0) -> Placement {
+        let columns = (CGFloat(PixelSprite.sittingWidth) * slide).rounded() + CGFloat(shift)
+        let origin = CGPoint(x: sittingOrigin.x + columns * pixel, y: sittingOrigin.y + lift)
+        // 꼬리와 노치 왼쪽 경계 너머로 사라진 부분은 뺀다.
+        let body = CGRect(
+            x: origin.x + CGFloat(PixelSprite.tailColumns) * pixel,
+            y: origin.y,
             width: CGFloat(PixelSprite.sittingWidth - PixelSprite.tailColumns) * pixel,
             height: CGFloat(PixelSprite.sittingBodyHeight) * pixel
         )
+        return Placement(origin: origin, hitRect: body.intersection(doorway))
+    }
+
+    func peeking(hiddenRows: Int = 0, shift: Int = 0, holdsLetter: Bool = false) -> Placement {
+        let origin = CGPoint(
+            x: peekOrigin.x + CGFloat(shift) * peekPixel,
+            y: peekOrigin.y - CGFloat(hiddenRows) * peekPixel
+        )
+        let rows = holdsLetter ? PixelSprite.letterRow + PixelSprite.letter.count
+            : PixelSprite.peekHeight
+        let head = CGRect(
+            origin: origin,
+            size: CGSize(
+                width: CGFloat(PixelSprite.peekWidth) * peekPixel,
+                height: CGFloat(rows) * peekPixel
+            )
+        )
+        let below = CGRect(
+            x: 0, y: notchInPanel.maxY, width: panelFrame.width, height: belowHeight
+        )
+        return Placement(origin: origin, hitRect: head.intersection(below))
     }
 
     /// 창 좌표 사각형을 화면 좌표로 바꾼다.

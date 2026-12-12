@@ -6,6 +6,7 @@
 //
 
 import ImageIO
+import ServiceManagement
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -56,6 +57,24 @@ struct AppStoreRenderTests {
         try save(PanelShot(copy: copy, panel: panel), size: Self.screen,
                  to: shots.appending(path: "05-panel.png"))
 
+        if language == "en" {
+            let prices = PanelRenderTests.samplePrices(language: language)
+            let review = root.appending(path: "iap-review")
+            try FileManager.default.createDirectory(at: review, withIntermediateDirectories: true)
+            for character in ButlerCharacter.allCases where !character.isFree {
+                let panel = try panelImage(prices: prices, adopting: character)
+                // 토끼 입양과 집사 패스는 기존 심사 이미지 한 장을 함께 쓴다.
+                let file = character == .rabbit
+                    ? root.appending(path: "iap-review-screenshot.png")
+                    : review.appending(path: "\(character.rawValue).png")
+                try save(Color.white.overlay { Image(nsImage: panel) },
+                         size: Self.screen, to: file)
+            }
+            let tips = try panelImage(prices: prices, showsTips: true)
+            try save(Color.white.overlay { Image(nsImage: tips) }, size: Self.screen,
+                     to: root.appending(path: "iap-review-screenshot-tips.png"))
+        }
+
         // 안전 영역은 Apple 규격(픽셀)을 2배 그리기에 맞춰 pt 로 반으로 줄인 값이다.
         let headerPromo = PromoView(
             copy: copy,
@@ -78,22 +97,31 @@ struct AppStoreRenderTests {
         try save(searchPromo, size: Self.search, to: promo.appending(path: "search.png"))
     }
 
-    /// 실제 메뉴바 패널을 2.6배로 그린다(스크린샷 안에서 1.3배 크기로 놓아 2배 출력과 맞춘다).
-    private func panelImage() throws -> NSImage {
+    /// 소개 화면은 1.4배, 심사 화면은 1배로 실제 메뉴바 패널을 놓는다.
+    private func panelImage(
+        prices: [String: String]? = nil, adopting character: ButlerCharacter? = nil,
+        showsTips: Bool = false
+    ) throws -> NSImage {
         let suite = "com.app.notchbutler.tests.appstore"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(ButlerCharacter.cat.rawValue, forKey: "character")
+        let store = prices.map { Store(prices: $0) }
+            ?? Store(ownedProductIDs: [Store.passProductID])
         defaults.set(ReactionStyle.wave.rawValue, forKey: ButlerModel.reactionStyleKey)
-        // 스크린샷에는 자물쇠가 없는 해제 상태를 쓴다.
-        let model = ButlerModel(defaults: defaults, store: Store(hasPass: true))
-        let actions = PanelActions(
-            peekSoon: {}, previewReaction: { _ in }, togglePause: {}, selectCharacter: { _ in },
-            toggleLoginItem: { false }, restorePurchases: {}, showAbout: {}, quit: {}
+        let model = ButlerModel(defaults: defaults, store: store)
+        if let character {
+            model.select(character)
+            #expect(model.lockedPreview == .character(character))
+            #expect(store.displayPrice(for: Store.productID(for: character)) != nil)
+        }
+        let view = ButlerPanelView(
+            model: model, actions: .render, loginItem: LoginItemState(status: .notRegistered),
+            showsTips: showsTips, showsStillPreview: true
         )
-        let view = ButlerPanelView(model: model, actions: actions)
-            .background(Color(nsColor: .windowBackgroundColor))
-        let image = try bitmap(view, size: nil, scale: PanelShot.scale * 2)
+        .background(Color(nsColor: .windowBackgroundColor))
+        let scale = prices == nil ? PanelShot.scale : 1
+        let image = try bitmap(view, size: nil, scale: scale * 2)
         return NSImage(cgImage: image, size: NSSize(
             width: CGFloat(image.width) / 2, height: CGFloat(image.height) / 2
         ))
@@ -131,6 +159,10 @@ struct AppStoreRenderTests {
         )
         window.contentView = host
         host.layoutSubtreeIfNeeded()
+        if size == nil {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            host.layoutSubtreeIfNeeded()
+        }
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: Int((host.bounds.width * scale).rounded()),
@@ -170,11 +202,11 @@ private struct MarketingCopy {
             moments = ["평소엔 노치 옆에\n얌전히 앉아 있어요", "클릭하면\n하트를 띄워요",
                        "3분 동안 쉬면\n꾸벅꾸벅 졸아요"]
             reactionsTitle = "알림 반응 5가지"
-            reactionsSubtitle = "눌러 보면 노치에서 바로 보여 줘요"
-            charactersTitle = "캐릭터 8종, 털색도 골라요"
-            charactersSubtitle = "모두 빨간 나비넥타이를 맨 집사예요"
+            reactionsSubtitle = "고개 내밀기와 편지 배달은 무료예요. 나머지 3가지는 집사 패스로 열어요"
+            charactersTitle = "캐릭터 18종, 털색도 골라요"
+            charactersSubtitle = "고양이는 무료예요. 다른 집사는 한 마리씩 입양하거나 집사 패스로 모두 데려올 수 있어요"
             panelTitle = "메뉴바에서\n간단하게 설정"
-            panelSubtitle = "캐릭터·털색·알림 반응과\n자동 실행을 한곳에서 골라요"
+            panelSubtitle = "캐릭터·털색·알림 반응과\n자동 실행을 한곳에서 골라요\n\n집사 패스를 적용한 화면이에요"
             appName = "노치 집사"
             tagline = "노치에 사는\n작은 픽셀 집사"
         } else {
@@ -184,11 +216,14 @@ private struct MarketingCopy {
             moments = ["Sits quietly\nbeside the notch", "Click it for\na little heart",
                        "Dozes off after\n3 idle minutes"]
             reactionsTitle = "Five ways to react"
-            reactionsSubtitle = "Click one to see it live in the notch"
-            charactersTitle = "8 characters, 2–3 colors each"
-            charactersSubtitle = "Every butler wears a red bow tie"
+            reactionsSubtitle = "Peek Out and Mail Delivery are free. "
+                + "Butler Pass unlocks the other three."
+            charactersTitle = "18 characters, 2–3 colors each"
+            charactersSubtitle = "The cat is free. Adopt others individually "
+                + "or get them all with Butler Pass."
             panelTitle = "Set it up from\nthe menu bar"
             panelSubtitle = "Character, color, reaction\nand launch at login in one place"
+                + "\n\nShown with Butler Pass"
             appName = "Notch Butler"
             tagline = "A tiny pixel butler\nliving in your notch"
         }
@@ -435,27 +470,30 @@ private struct ReactionsShot: View {
     }
 }
 
-/// 04 — 캐릭터 8종(털색을 섞어서)
+/// 04 — 캐릭터 18종(털색을 섞어서)
 private struct CharactersShot: View {
 
     let copy: MarketingCopy
-    private let layout = NotchStage.layout(notch: CGSize(width: 200, height: 112), pixel: 7)
-    private let card = CGSize(width: 290, height: 210)
+    private let layout = NotchStage.layout(notch: CGSize(width: 140, height: 80), pixel: 5)
+    private let card = CGSize(width: 200, height: 150)
+    private let columns = 6
     /// 털색을 고를 수 있다는 걸 보이려고 캐릭터마다 다른 색 번호를 쓴다.
     private let colorIndexes: [ButlerCharacter: Int] = [
-        .cat: 1, .rabbit: 2, .hamster: 1, .tiger: 1
+        .cat: 1, .rabbit: 2, .hamster: 1, .tiger: 1, .koala: 1, .chick: 1, .sheep: 1,
+        .dragon: 1
     ]
 
     var body: some View {
         ZStack {
             Constants.backdrop
-            VStack(spacing: 48) {
+            VStack(spacing: 40) {
                 Headline(title: copy.charactersTitle, subtitle: copy.charactersSubtitle)
-                Grid(horizontalSpacing: 24, verticalSpacing: 22) {
-                    ForEach(0..<2, id: \.self) { row in
+                Grid(horizontalSpacing: 20, verticalSpacing: 18) {
+                    let all = ButlerCharacter.allCases
+                    ForEach(Array(stride(from: 0, to: all.count, by: columns)), id: \.self) {
+                        start in
                         GridRow {
-                            let characters = ButlerCharacter.allCases[row * 4 ..< (row + 1) * 4]
-                            ForEach(characters, content: cell)
+                            ForEach(all[start..<min(start + columns, all.count)], content: cell)
                         }
                     }
                 }
@@ -464,21 +502,21 @@ private struct CharactersShot: View {
     }
 
     private func cell(_ character: ButlerCharacter) -> some View {
-        VStack(spacing: 12) {
-            StageCard(size: card, layout: layout, notchX: 200, character: character,
+        VStack(spacing: 8) {
+            StageCard(size: card, layout: layout, notchX: 135, character: character,
                       colorIndex: colorIndexes[character] ?? 0, moment: .idle)
             Text(verbatim: character.name)
-                .font(.rounded(28, .bold))
+                .font(.rounded(24, .bold))
                 .foregroundStyle(Constants.ink)
                 .fixedSize()
         }
     }
 }
 
-/// 05 — 실제 메뉴바 패널(1.5배). 패널 위쪽 미리보기 무대에서 집사가 노치 옆에 앉아 있다.
+/// 05 — 실제 메뉴바 패널(1.4배). 패널 위쪽 미리보기 무대에서 집사가 노치 옆에 앉아 있다.
 private struct PanelShot: View {
 
-    static let scale: CGFloat = 1.5
+    static let scale: CGFloat = 1.4
 
     let copy: MarketingCopy
     let panel: NSImage
@@ -490,7 +528,7 @@ private struct PanelShot: View {
             Image(nsImage: panel)
                 .resizable()
                 .interpolation(.high)
-                // 이미지 크기가 이미 1.5배(pt)라 2배 출력에서 픽셀이 1:1 로 맞는다.
+                // 이미지 크기가 이미 1.4배(pt)라 2배 출력에서 픽셀이 1:1 로 맞는다.
                 .frame(width: panel.size.width, height: panel.size.height)
                 .clipShape(.rect(cornerRadius: 16, style: .continuous))
                 .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
