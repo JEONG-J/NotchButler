@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-**Document version:** v2
+**Document version:** v3
 **Last updated:** 2026-12-11
 
 > 코드·문서(`CLAUDE.md`, `docs/spec/NotchButler-MVP.md`, `docs/appstore/metadata.md`, `README.md`)와
@@ -11,10 +11,10 @@
 **One-liner:** 노치에 사는 작은 집사 고양이 — 알림 배너가 뜨면 노치 아래로 고개를 내미는 픽셀 펫.
 **What it does:** 맥북 노치 옆에 나비넥타이를 맨 픽셀 캐릭터를 앉혀 둔다. 알림 배너 창이 나타나면
 노치 아래로 고개를 내밀어 알리고, 클릭하면 하트를 띄우며, 3분 동안 입력이 없으면 존다.
-캐릭터 8종, 캐릭터마다 털색 2~3가지, 알림 반응 5가지를 메뉴바 패널에서 고른다.
+캐릭터 18종, 캐릭터마다 털색 2~3가지, 알림 반응 5가지를 메뉴바 패널에서 고른다.
 **Product category:** 데스크톱 펫 / 메뉴바 펫 / 노치 앱 (App Store 카테고리: 엔터테인먼트)
 **Product type:** macOS 메뉴바 에이전트 앱(macOS 14.0+, App Sandbox, 네트워크·서버 없음)
-**Business model:** 확정(2026-12-11): Mac App Store 무료 다운로드 + 비소모성 IAP 하나("집사 패스"/"Butler Pass", US$3.99, 가족 공유).
+**Business model:** 확정(2026-12-11): Mac App Store 무료 다운로드 + 인앱 구매 20개 — 집사 패스("Butler Pass", US$3.99) 1개, 캐릭터 입양 17개(각 US$0.99, 패스와 함께 가족 공유), 츄르 후원 2개.
 무료는 고양이와 알림 반응 2종. 현재 배포 중인 1.0.0 은 무료 DMG(공증). 상세는 `docs/appstore/monetization.md`.
 
 ## Target Audience
@@ -35,7 +35,7 @@ B2C 단일 구매자라 B2B 페르소나 표는 생략한다. 1차 리뷰 데이
 
 | Persona | Cares about | Challenge | Value we promise |
 |---------|-------------|-----------|------------------|
-| 귀여움 수집가 | 캐릭터 수·꾸미기·색 | 무료 펫 앱은 종류가 적고, 유료 팩은 비싸게 느낌 | 8종+털색+반응을 한 번에 |
+| 귀여움 수집가 | 캐릭터 수·꾸미기·색 | 무료 펫 앱은 종류가 적고, 유료 팩은 비싸게 느낌 | 18종+털색+반응을 한 번에 |
 | 노치 실용파 | 가벼움, 권한 요구 없음 | 노치 유틸은 권한·CPU·가격 부담 | 권한 프롬프트 0, 네트워크 0 |
 | 프라이버시 민감층 | 데이터 수집 여부 | 알림 앱은 내용을 읽을까 걱정 | 알림 내용·창 제목을 읽지 않음, Data Not Collected |
 
@@ -61,7 +61,7 @@ Pettery(무료+팩, 배터리 펫) — 알림 연동 없음.
 **Key differentiators:**
 - 노치 + 알림 배너 반응을 묶은 펫(조사 범위 안에서 같은 조합은 찾지 못함 — 확인 필요)
 - 권한 프롬프트 없음(창 존재만 확인), 데이터 수집 없음, 네트워크 없음
-- 이미지 에셋 없이 코드로 그린 픽셀 아트, 8종 캐릭터가 같은 나비넥타이·눈을 공유하는 통일된 세계관
+- 이미지 에셋 없이 코드로 그린 픽셀 아트, 18종 캐릭터가 같은 나비넥타이·눈을 공유하는 통일된 세계관
 **How we do it differently:** `CGWindowListCopyWindowInfo` 의 소유자 PID·레이어·창 ID 만 보고 배너를 감지한다.
 **Why that's better:** 설치 즉시 동작하고, 알림 내용을 맡기지 않아도 된다.
 **Why customers choose us:** 확인 필요(출시 전).
@@ -119,7 +119,7 @@ Pettery(무료+팩, 배터리 펫) — 알림 연동 없음.
 | Theme | Proof |
 |-------|-------|
 | 프라이버시 | Data Not Collected, 권한 프롬프트 0 (metadata.md) |
-| 귀여움 | 캐릭터 8종·털색·반응 5종 (ButlerCharacter.swift, ReactionStyle.swift) |
+| 귀여움 | 캐릭터 18종·털색·반응 5종 (ButlerCharacter.swift, ReactionStyle.swift) |
 
 ## Goals
 **Business goal:** Mac App Store 인앱 구매 수익화.
@@ -134,5 +134,6 @@ Pettery(무료+팩, 배터리 펫) — 알림 연동 없음.
 
 ## Changelog
 *Newest first. One line per revision: what changed and why.*
+- v3 (2026-12-11) — 캐릭터 18종, 인앱 구매 상품 20개 반영.
 - v2 (2026-12-11) — 비즈니스 모델 확정(무료 + 집사 패스 IAP).
 - v1 (2026-12-11) — Initial context.

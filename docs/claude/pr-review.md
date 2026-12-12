@@ -13,7 +13,7 @@
 
 2. **클릭 통과가 유지되는가**
    - 오버레이 패널은 고양이 영역 밖의 클릭을 아래 앱으로 넘겨야 한다(`ignoresMouseEvents` 토글)
-   - 고양이 영역(`NotchLayout.catRect(for:)`)과 실제 그림 위치가 어긋나지 않는가
+   - 클릭 영역(`ButlerScene.frame(at:).hitRect`)과 실제 그림 위치가 어긋나지 않는가
 
 3. **유휴 CPU**
    - 움직임이 없을 때 화면 갱신 시계를 멈추는가(`TimelineView` paused), 폴링 주기·타이머 허용오차가 유지되는가

@@ -36,6 +36,8 @@ xcodebuild -workspace NotchButler.xcworkspace -scheme NotchButler \
 
 빌드 산출물은 `NotchButler/Build/Products/{Debug,Release}/NotchButler.app` 에 생긴다(`.gitignore` 대상).
 
+일반 Debug 빌드와 Mac App Store 아카이브는 스토어 구성을 쓴다. DMG 패키징 명령만 `SWIFT_ACTIVE_COMPILATION_CONDITIONS`에 `DIRECT_DISTRIBUTION`을 추가한다. [배포판별 확인 사항](release.md)을 따른다.
+
 ## 매니페스트 구조
 
 ```
@@ -81,8 +83,10 @@ NotchButler/
 
 - 화면 문자열은 한국어 원문이 키다. 새 문자열은 `Resources/Localizable.xcstrings` 에 ko·en 값을 함께 넣는다(`LocalizationTests` 가 검사).
 - `make render-panel RENDER_DIR=<절대경로>` — 캐릭터·털색 조합과 숨김 상태의 패널을 `{언어}-{캐릭터}-{털색}.png`(2배)로 저장한다.
-  한 언어만 뽑을 때는 `RENDER_LANGUAGES=en`. 샌드박스 밖에 파일을 쓰려고 이 타깃만 샌드박스를 끄고 테스트를 빌드하므로,
-  뒤에 `make build` 를 다시 해야 샌드박스 앱이 된다.
+  한 언어만 뽑을 때는 `RENDER_LANGUAGES=en`. 테스트는 패널 높이가 800pt 이내인지 확인한다.
+- `make render-appstore STORE_ASSET_DIR=<절대경로>`로 스토어 이미지를 별도 폴더에서 검수할 수 있다.
+- 두 렌더 명령은 지정한 경로에 파일을 쓰기 위해 테스트 앱의 샌드박스를 일시적으로 끈다.
+  마지막에 `make build`를 다시 실행해 샌드박스 앱으로 복귀한다. 일반 `make test`는 환경 변수가 없으면 두 렌더 테스트를 건너뛴다.
 
 ## 빌드 번호
 
