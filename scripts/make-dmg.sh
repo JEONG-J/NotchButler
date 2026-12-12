@@ -27,7 +27,8 @@ VOLNAME="노치 집사"
 cd "$ROOT/NotchButler"
 mise exec -- tuist generate --no-open
 xcodebuild -workspace NotchButler.xcworkspace -scheme NotchButler -configuration Release \
-    -destination 'platform=macOS' -derivedDataPath "$DD" build
+    -destination 'platform=macOS' -derivedDataPath "$DD" \
+    'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DIRECT_DISTRIBUTION' build
 
 # 프로젝트가 빌드 산출 경로를 따로 지정하므로 설정에서 읽는다.
 BUILD_DIR="$(xcodebuild -workspace NotchButler.xcworkspace -scheme NotchButler \

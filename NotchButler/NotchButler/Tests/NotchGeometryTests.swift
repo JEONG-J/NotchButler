@@ -112,13 +112,12 @@ struct NotchGeometryTests {
     @Test("내민 머리는 걸터앉은 모습보다 한 칸 크게(3pt) 그리고 노치 가운데 아래에 둔다")
     func peekUsesLargerPixel() {
         let layout = measuredNotchLayout()
-        let head = layout.catRect(for: .peek)
+        let head = layout.peeking().hitRect
 
         #expect(layout.pixel == 2)
         #expect(layout.peekPixel == 3)
         #expect(head.size == CGSize(width: 48, height: 36))
         #expect(head.midX == layout.notchInPanel.midX)
-        #expect(layout.catRect(for: .greet) == head)
     }
 
     /// 앞발(-4열)·두리번 이동(±1열)·`!`(17~19열)·뻗은 앞발(17~20열)과
@@ -167,16 +166,40 @@ struct NotchGeometryTests {
     func catRectsStayInsidePanel() {
         let layout = measuredNotchLayout()
         let bounds = CGRect(origin: .zero, size: layout.panelFrame.size)
-        let sitting = layout.catRect(for: .idle)
-        let peeking = layout.catRect(for: .peek)
+        let sitting = layout.sitting().hitRect
+        let peeking = layout.peeking().hitRect
 
         #expect(bounds.contains(sitting))
         #expect(bounds.contains(peeking))
         // 걸터앉으면 노치 왼쪽, 내다보면 노치 아래
         #expect(sitting.maxX <= layout.notchInPanel.minX)
         #expect(peeking.minY >= layout.notchInPanel.maxY)
-        #expect(layout.catRect(for: .poke(fromPeek: true)) == peeking)
-        #expect(layout.catRect(for: .sleep) == sitting)
+    }
+
+    @Test("미끄러지는 몸은 노치 왼쪽 경계에서 잘리고 꼬리만 남으면 클릭을 통과시킨다")
+    func sittingClipping() {
+        let layout = measuredNotchLayout()
+        let sitting = layout.sitting().hitRect
+        let sliding = layout.sitting(slide: 0.5).hitRect
+
+        #expect(sliding.minX == sitting.minX + 10 * layout.pixel)
+        #expect(sliding.maxX == layout.notchInPanel.minX)
+        #expect(layout.sitting(slide: 0.9).hitRect.isEmpty)
+        #expect(layout.sitting(slide: 1).hitRect.isEmpty)
+    }
+
+    @Test("내민 머리는 숨은 행을 빼고 아래로 튀어나온 행과 편지의 마지막 한 줄을 포함한다")
+    func peekingClipping() {
+        let layout = measuredNotchLayout()
+        let head = layout.peeking().hitRect
+        let shifted = layout.peeking(hiddenRows: 9, shift: -1).hitRect
+
+        #expect(shifted.minY == layout.notchInPanel.maxY)
+        #expect(shifted.height == 3 * layout.peekPixel)
+        #expect(shifted.minX == head.minX - layout.peekPixel)
+        #expect(layout.peeking(hiddenRows: -1).hitRect.height == head.height + layout.peekPixel)
+        #expect(layout.peeking(holdsLetter: true).hitRect.height == head.height + layout.peekPixel)
+        #expect(layout.peeking(hiddenRows: 13, holdsLetter: true).hitRect.isEmpty)
     }
 
     @Test("창 좌표를 화면 좌표로 바꾸면 y 축이 뒤집힌다")

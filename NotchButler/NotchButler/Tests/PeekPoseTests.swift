@@ -115,4 +115,63 @@ struct PeekPoseTests {
         #expect(!greet(at: 2.2).isReachingPaw)
         #expect([0.3, 1.0, 2.2].allSatisfy { !greet(at: $0).allowsBlink })
     }
+
+    @Test("노치에 숨거나 앞발만 보이면 클릭을 통과시키고, 머리가 움직이면 함께 이동한다")
+    func movingHitRect() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var machine = ButlerStateMachine(now: start)
+        let sitting = hitRect(machine, after: 0)
+        machine.handle(.previewed, at: start)
+        #expect(hitRect(machine, after: 0) == sitting)
+        #expect(hitRect(machine, after: 0.1).width < sitting.width)
+        for time in [0.3, 0.45, 2.78, 2.95] {
+            #expect(hitRect(machine, after: time).isEmpty)
+        }
+        let head = hitRect(machine, after: 1)
+        #expect(hitRect(machine, after: 1.4).minX == head.minX + 3)
+        #expect(hitRect(machine, after: 1, style: .letter).height == head.height + 3)
+        #expect(hitRect(machine, after: 1, style: .hang).height == head.height + 3)
+        #expect(hitRect(machine, after: 1, paused: true).isEmpty)
+        #expect(hitRect(machine, after: 0, reduced: true) == head)
+
+        machine.handle(.clicked, at: start.addingTimeInterval(1))
+        #expect(hitRect(machine, after: 0).minX == head.minX - 3)
+        #expect(hitRect(machine, after: 1.45).isEmpty)
+        machine.handle(.tick(idleSeconds: 0), at: start.addingTimeInterval(3))
+        #expect(hitRect(machine, after: 0).isEmpty)
+        #expect(hitRect(machine, after: 0.25) == sitting)
+        #expect(hitRect(machine, after: 0, reduced: true) == sitting)
+    }
+
+    @Test("앉은 채 찌르면 클릭 영역도 함께 뛰고 동작 줄이기에서는 제자리에 남는다")
+    func sittingPoke() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var machine = ButlerStateMachine(now: start)
+        let sitting = hitRect(machine, after: 0)
+        machine.handle(.clicked, at: start)
+        #expect(hitRect(machine, after: 0) == sitting.offsetBy(dx: -2, dy: -2))
+        #expect(hitRect(machine, after: 0, reduced: true) == sitting)
+        machine.handle(.started, at: start)
+        #expect(hitRect(machine, after: 0).isEmpty)
+        #expect(!hitRect(machine, after: 1).isEmpty)
+    }
+
+    private func hitRect(
+        _ machine: ButlerStateMachine,
+        after elapsed: TimeInterval,
+        style: ReactionStyle = .peek,
+        paused: Bool = false,
+        reduced: Bool = false
+    ) -> CGRect {
+        let art = ButlerCharacter.cat.art
+        let scene = ButlerScene(
+            machine: machine, isPaused: paused, isBlinking: false, tailFrame: 0,
+            art: art, furColor: art.colors[0], reactionStyle: style, reduceMotion: reduced,
+            layout: NotchLayout(
+                notchRect: CGRect(x: 0, y: 0, width: 185, height: 33.5),
+                isFakeNotch: false, pixel: 2
+            )
+        )
+        return scene.frame(at: machine.enteredAt.addingTimeInterval(elapsed)).hitRect
+    }
 }

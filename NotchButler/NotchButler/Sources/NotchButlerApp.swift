@@ -30,7 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Property
 
+    #if DIRECT_DISTRIBUTION
+    private let model = ButlerModel(store: Store(distribution: .direct))
+    #else
     private let model = ButlerModel()
+    #endif
     private var appMenu: AppMenu?
     private var windowController: ButlerWindowController?
 

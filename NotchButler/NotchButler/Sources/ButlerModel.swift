@@ -27,7 +27,24 @@ final class ButlerModel {
 
     let store: Store
     /// 눌러 본 잠긴 항목
-    private(set) var lockedPreview: LockedPreview?
+    private(set) var lockedPreview: LockedPreview? {
+        didSet {
+            if oldValue != lockedPreview {
+                previewColor = nil
+                previewID = UUID()
+            }
+        }
+    }
+    private var previewColor: FurColor?
+    // 같은 항목을 닫았다가 다시 열어도 이전 결제의 승인과 구분한다.
+    @ObservationIgnored private var previewID = UUID()
+    @ObservationIgnored private var purchasePreviews: [String: UUID] = [:]
+    @ObservationIgnored private var closedDuringPurchase = false
+
+    var panelCharacter: ButlerCharacter {
+        if case .character(let preview) = lockedPreview { preview } else { character }
+    }
+    var panelColor: FurColor { previewColor ?? savedColor(for: panelCharacter) }
 
     /// 사용자가 고른 값. 패스가 없어도(구매 확인 전 포함) 덮어쓰지 않는다.
     private var chosenCharacter: ButlerCharacter
@@ -74,7 +91,8 @@ final class ButlerModel {
             let colors = character.art.colors
             return (character, colors.first { $0.id == saved } ?? colors[0])
         })
-        store.onPassChange = { [weak self] in self?.passDidChange() }
+        store.onEntitlementChange = { [weak self] in self?.entitlementDidChange() }
+        store.onTip = { [weak self] in self?.poke() }
     }
 
     // MARK: - Function
@@ -150,30 +168,71 @@ final class ButlerModel {
     }
 
     func isLocked(_ character: ButlerCharacter) -> Bool {
-        !store.hasPass && !character.isFree
+        if store.distribution == .direct { return !store.availableCharacters.contains(character) }
+        return !character.isFree && !store.hasPass && !store.owns(character)
     }
 
     func isLocked(_ style: ReactionStyle) -> Bool {
-        !store.hasPass && !style.isFree
+        store.supportsPurchases && !store.hasPass && !style.isFree
     }
 
     func dismissPreview() {
         lockedPreview = nil
     }
 
-    /// 눌러 본 항목이 있으면 패스를 얻는 즉시 적용한다.
-    private func passDidChange() {
-        if store.hasPass, let lockedPreview {
-            switch lockedPreview {
-            case .character(let character): select(character)
-            case .reaction(let style): preview(style)
-            }
+    /// 결제창이 팝오버를 닫아도 구매한 항목에는 미리 보던 색을 적용한다.
+    func purchase(_ productID: String) async {
+        await purchase(productID) { await store.purchase(productID) }
+    }
+
+    func purchase(_ productID: String, using request: () async -> Bool) async {
+        guard !store.isBusy else { return }
+        if canUnlockPreview(productID), purchasePreviews[productID] == nil {
+            purchasePreviews[productID] = previewID
+        }
+        closedDuringPurchase = false
+        let pending = await request()
+        guard !pending, !store.pendingProductIDs.contains(productID) else { return }
+        let originalPreview = purchasePreviews.removeValue(forKey: productID)
+        if closedDuringPurchase, originalPreview == previewID { panelDidClose() }
+    }
+
+    func panelDidClose() {
+        if purchasePreviews.values.contains(previewID) {
+            closedDuringPurchase = true
+            return
+        }
+        dismissPreview()
+    }
+
+    private func canUnlockPreview(_ productID: String) -> Bool {
+        if productID == Store.passProductID { return lockedPreview != nil }
+        guard case .character(let preview) = lockedPreview else { return false }
+        return productID == Store.productID(for: preview)
+    }
+
+    /// 눌러 본 항목이 열렸으면 곧바로 적용한다.
+    private func entitlementDidChange() {
+        let completed = purchasePreviews.filter { store.ownedProductIDs.contains($0.key) }
+        for productID in completed.keys { purchasePreviews[productID] = nil }
+        if !completed.values.contains(previewID),
+           completed.keys.contains(where: { canUnlockPreview($0) }) {
+            dismissPreview()
+        }
+        switch lockedPreview {
+        case .character(let character) where !isLocked(character):
+            let color = previewColor
+            select(character)
+            if let color { select(color) }
+        case .reaction(let style) where !isLocked(style): preview(style)
+        default: break
         }
         onCharacterChange?()
     }
 
     /// 캐릭터를 바꾸면 노치의 모습이 바로 바뀌고, 숨김 중이 아니면 노치에서 나와 인사한다.
     func select(_ character: ButlerCharacter) {
+        guard store.availableCharacters.contains(character) else { return }
         guard !isLocked(character) else {
             lockedPreview = .character(character)
             return
@@ -187,6 +246,11 @@ final class ButlerModel {
     }
 
     func select(_ color: FurColor) {
+        guard panelCharacter.art.colors.contains(color) else { return }
+        if case .character = lockedPreview {
+            previewColor = color
+            return
+        }
         furColors[character] = color
         defaults.set(color.id, forKey: Self.colorKey(for: character))
     }

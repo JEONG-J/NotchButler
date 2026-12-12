@@ -5,7 +5,6 @@
 //  Created by 제옹(euijjang97) on 12/10/26.
 //
 
-import ServiceManagement
 import SwiftUI
 
 /// 패널 버튼이 AppKit 쪽(팝오버 닫기·메뉴바 아이콘·로그인 항목)에 넘기는 동작
@@ -15,63 +14,111 @@ struct PanelActions {
     let previewReaction: (ReactionStyle) -> Void
     let togglePause: () -> Void
     let selectCharacter: (ButlerCharacter) -> Void
-    /// 로그인 항목을 켜거나 끄고 바뀐 상태(켜짐 `true`)를 돌려준다.
-    let toggleLoginItem: () -> Bool
+    let toggleLoginItem: () -> LoginItemState
+    let openLoginItems: () -> Void
     let restorePurchases: () -> Void
     let showAbout: () -> Void
     let quit: () -> Void
 }
 
+/// 패널 카드의 탭
+enum PanelTab: CaseIterable {
+    case characters
+    case reactions
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .characters: "캐릭터"
+        case .reactions: "알림 반응"
+        }
+    }
+}
+
 /// 메뉴바 아이콘·캐릭터 우클릭으로 여는 카드형 패널.
-/// 왼쪽 카드에 미리보기·캐릭터·털색을, 오른쪽 세로 줄에 자주 쓰는 동작 타일을 둔다.
+/// 왼쪽 카드에 미리보기와 캐릭터·알림 반응 탭을, 오른쪽 세로 줄에 자주 쓰는 동작 타일을 둔다.
 struct ButlerPanelView: View {
 
     // MARK: - Property
 
     let model: ButlerModel
     let actions: PanelActions
+    private let showsStillPreview: Bool
 
-    @State private var isLoginItemEnabled = SMAppService.mainApp.status == .enabled
+    @State private var loginItem: LoginItemState
+    @State private var hasMoreCharacters = true
+    /// 팝오버를 열 때마다 뷰를 새로 만들어 늘 접힌 채 시작한다.
+    @State private var isShowingTips: Bool
+    @State private var tab: PanelTab
+
+    /// 렌더 시에만 시작 탭, 후원 펼침 여부와 미리보기 대표 장면을 지정한다.
+    init(
+        model: ButlerModel,
+        actions: PanelActions,
+        loginItem: LoginItemState,
+        showsTips: Bool = false,
+        tab: PanelTab = .characters,
+        showsStillPreview: Bool = false
+    ) {
+        self.model = model
+        self.actions = actions
+        self.showsStillPreview = showsStillPreview
+        _loginItem = State(initialValue: loginItem)
+        _isShowingTips = State(initialValue: showsTips)
+        _tab = State(initialValue: tab)
+    }
 
     // MARK: - Body
 
     var body: some View {
-        HStack(alignment: .top, spacing: Constants.spacing) {
-            card
-            tiles
-        }
-        .padding(Constants.spacing)
-        .fixedSize()
+        card
+            .fixedSize()
+            .padding(.trailing, Constants.tileWidth + Constants.spacing)
+            .overlay(alignment: .trailing) { tiles }
+            .padding(Constants.spacing)
     }
 
     private var card: some View {
         VStack(alignment: .leading, spacing: Constants.sectionSpacing) {
             StageView(
                 character: stageCharacter,
-                furColor: model.savedColor(for: stageCharacter),
-                reaction: previewedReaction
+                furColor: model.panelColor,
+                reaction: previewedReaction,
+                showsStillPreview: showsStillPreview
             )
             // 미리보기가 바뀌면 반응을 처음부터 재생한다.
             .id(model.lockedPreview)
-            if model.lockedPreview != nil {
-                purchaseRow
+            .overlay(alignment: .topTrailing) {
+                if model.lockedPreview != nil {
+                    closePreviewButton
+                }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(stageCharacter.name)
-                    .font(.title3.bold())
-                Text(stageCharacter.introduction)
+                HStack(spacing: 6) {
+                    Text(previewedReaction?.title ?? stageCharacter.name)
+                        .font(.title3.bold())
+                    Text(model.lockedPreview == nil ? "적용 중" : "미리보기")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Text(previewedReaction?.summary ?? stageCharacter.introduction)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            section("캐릭터") { characterGrid }
-            section("털색 · \(model.furColor.title)") { colorChips }
-            // 잠긴 반응은 노치가 아니라 위 무대에서만 재생된다.
-            section(model.store.hasPass ? "알림 반응 · 눌러서 노치에서 보기" : "알림 반응 · 눌러서 미리보기") {
-                reactionGrid
+            if model.store.supportsPurchases, model.lockedPreview != nil {
+                purchaseRow
             }
-            if !model.store.hasPass {
-                restoreRow
+            Picker("패널 탭", selection: $tab) {
+                ForEach(PanelTab.allCases, id: \.self) { tab in
+                    Text(tab.title).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            tabContent
+            if model.store.supportsPurchases {
+                footer
             }
         }
         .padding(Constants.cardPadding)
@@ -79,81 +126,283 @@ struct ButlerPanelView: View {
         .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Constants.cardRadius))
     }
 
+    /// 두 탭의 큰 쪽을 기준으로 크기를 잡고 가려진 격자의 스크롤 위치도 보존한다.
+    private var tabContent: some View {
+        ZStack(alignment: model.store.supportsPurchases ? .top : .center) {
+            charactersTab.modifier(TabVisibility(isVisible: tab == .characters))
+            reactionsTab.modifier(TabVisibility(isVisible: tab == .reactions))
+        }
+    }
+
+    private var charactersTab: some View {
+        VStack(alignment: .leading, spacing: Constants.sectionSpacing) {
+            if model.store.supportsPurchases {
+                characterScroll
+            } else {
+                characterGrid
+            }
+            section(colorTitle) { colorChips }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var colorTitle: LocalizedStringKey {
+        if case .character = model.lockedPreview {
+            return "털색 미리보기 · \(model.panelColor.title)"
+        }
+        return "털색 · \(model.panelColor.title)"
+    }
+
+    private var characterScroll: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { reader in
+                ScrollView(.vertical) {
+                    characterGrid
+                        .background {
+                            GeometryReader { geometry in
+                                let bottom = geometry.frame(in: .named("characters")).maxY
+                                Color.clear.onChange(
+                                    of: bottom > Constants.gridHeight + 0.5, initial: true
+                                ) { _, more in
+                                    hasMoreCharacters = more
+                                }
+                            }
+                        }
+                }
+                .scrollIndicators(.hidden)
+                .coordinateSpace(name: "characters")
+                .frame(height: Constants.gridHeight)
+                .onAppear {
+                    reader.scrollTo(stageCharacter, anchor: .center)
+                }
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(
+                            colors: [.black, hasMoreCharacters ? .clear : .black],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 18)
+                    }
+                }
+            }
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .opacity(hasMoreCharacters ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    // 잠긴 반응은 노치가 아니라 위 무대에서만 재생된다.
+    private var reactionsTab: some View {
+        section(reactionTitle) {
+            reactionList
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var reactionTitle: LocalizedStringKey {
+        if case .character = model.lockedPreview {
+            return "적용 중인 집사 · \(model.character.name) · 눌러서 미리보기"
+        }
+        return ReactionStyle.allCases.contains(where: { model.isLocked($0) })
+            ? "알림 반응 · 눌러서 미리보기" : "알림 반응 · 눌러서 노치에서 보기"
+    }
+
     private var stageCharacter: ButlerCharacter {
-        if case .character(let character) = model.lockedPreview { character } else { model.character }
+        model.panelCharacter
     }
 
     private var previewedReaction: ReactionStyle? {
         if case .reaction(let style) = model.lockedPreview { style } else { nil }
     }
 
+    private var closePreviewButton: some View {
+        Button {
+            model.dismissPreview()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .bold))
+                .frame(width: Constants.closeSize, height: Constants.closeSize)
+                .background(.regularMaterial, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .padding(4)
+        .help("미리보기 닫기")
+        .accessibilityLabel(Text("미리보기 닫기"))
+    }
+
     private var purchaseRow: some View {
         VStack(spacing: 6) {
-            // 한 줄에 다 안 들어가면 세로로 쌓는다.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { purchaseButtons }
-                VStack(spacing: 6) { purchaseButtons }
+            let passPrice = model.store.displayPrice(for: Store.passProductID)
+            if let passPrice {
+                purchaseButton(
+                    productID: Store.passProductID,
+                    fill: AnyShapeStyle(Color.accentColor),
+                    ink: .white
+                ) {
+                    VStack(spacing: 1) {
+                        Text("집사 패스 · \(passPrice)")
+                        Text("캐릭터·알림 반응 전부 열기")
+                            .font(.caption)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
-            if model.store.displayPrice == nil {
-                noticeText(
-                    model.store.didFailLoadingProduct
-                        ? "가격을 불러오지 못했어요. 패널을 다시 열면 다시 시도해요"
-                        : "가격을 불러오는 중이에요"
-                )
+            // 낱개는 잠긴 캐릭터를 눌렀을 때만 판다. 가격이 없는 상품은 버튼을 내지 않는다.
+            if case .character(let character) = model.lockedPreview,
+               let price = model.store.displayPrice(for: Store.productID(for: character)) {
+                purchaseButton(
+                    productID: Store.productID(for: character),
+                    fill: AnyShapeStyle(.quaternary),
+                    ink: .primary
+                ) {
+                    Text("\(character.name)만 입양 · \(price)")
+                        .frame(maxWidth: .infinity)
+                }
+                if passPrice == nil {
+                    priceStatus("패스 가격을 불러오지 못했어요")
+                }
+            } else if passPrice == nil {
+                priceStatus("가격을 불러오지 못했어요")
+            } else if case .character = model.lockedPreview {
+                priceStatus("입양 가격을 불러오지 못했어요")
             }
-            storeNotice
+            if isPurchaseNotice {
+                storeNotice
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func purchaseButton(
+        productID: String,
+        fill: AnyShapeStyle,
+        ink: Color,
+        @ViewBuilder label: () -> some View
+    ) -> some View {
+        Button {
+            Task { await model.purchase(productID) }
+        } label: {
+            label()
+                .modifier(PurchaseLabel(fill: fill, ink: ink))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.store.isBusy)
+        .opacity(model.store.isBusy ? 0.5 : 1)
+    }
+
+    /// 구매 영역에 두는 안내(승인 대기·구매 실패). 나머지는 늘 맨 아래 줄에 둔다.
+    private var isPurchaseNotice: Bool {
+        switch model.store.notice {
+        case .pending(let productID), .purchaseFailed(let productID):
+            if productID == Store.passProductID { return true }
+            guard case .character(let character) = model.lockedPreview else { return false }
+            return productID == Store.productID(for: character)
+        default:
+            return false
+        }
+    }
+
+    @ViewBuilder
+    private func priceStatus(_ failure: LocalizedStringKey) -> some View {
+        if model.store.didFailLoadingProduct {
+            HStack(spacing: 6) {
+                noticeText(failure)
+                Button("다시 시도") {
+                    Task { await model.store.loadProductsIfNeeded() }
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+                .fixedSize()
+            }
+        } else {
+            noticeText("가격을 불러오는 중이에요")
+        }
+    }
+
+    /// 카드 맨 아래 줄. 구매 복원(패스가 없을 때)과 후원.
+    private var footer: some View {
+        VStack(spacing: 6) {
+            if model.lockedPreview == nil || !isPurchaseNotice {
+                storeNotice
+            }
+            HStack(spacing: 14) {
+                if !model.store.hasPass {
+                    Button("구매 복원") {
+                        actions.restorePurchases()
+                    }
+                    .disabled(model.store.isBusy)
+                }
+                Button("츄르 사 주기") {
+                    isShowingTips.toggle()
+                }
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+            if isShowingTips {
+                noticeText("츄르는 개발자를 위한 후원이에요. 잠금은 풀리지 않아요.")
+                tipButtons
+            }
         }
         .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private var purchaseButtons: some View {
-        Button {
-            Task { await model.store.purchase() }
-        } label: {
-            Group {
-                if let price = model.store.displayPrice {
-                    Text("집사 패스로 모두 데려오기 · \(price)")
-                } else {
-                    Text("집사 패스로 모두 데려오기")
+    private var tipButtons: some View {
+        let missing = Store.Tip.allCases.filter {
+            model.store.displayPrice(for: $0.productID) == nil
+        }
+        if !missing.isEmpty {
+            priceStatus(
+                missing.count == Store.Tip.allCases.count
+                    ? "가격을 불러오지 못했어요" : "일부 가격을 불러오지 못했어요"
+            )
+        }
+        ForEach(Store.Tip.allCases, id: \.self) { tip in
+            if let price = model.store.displayPrice(for: tip.productID) {
+                purchaseButton(
+                    productID: tip.productID,
+                    fill: AnyShapeStyle(.quaternary),
+                    ink: .primary
+                ) {
+                    Text(tipTitle(tip, price: price))
                 }
             }
-            .modifier(PurchaseLabel(fill: AnyShapeStyle(Color.accentColor), ink: .white))
         }
-        .buttonStyle(.plain)
-        .disabled(model.store.displayPrice == nil || model.store.isBusy)
-        .opacity(model.store.displayPrice == nil || model.store.isBusy ? 0.5 : 1)
-        Button {
-            model.dismissPreview()
-        } label: {
-            Text("나중에")
-                .modifier(PurchaseLabel(fill: AnyShapeStyle(.quaternary), ink: .primary))
-        }
-        .buttonStyle(.plain)
     }
 
-    private var restoreRow: some View {
-        VStack(spacing: 4) {
-            if model.lockedPreview == nil {
-                storeNotice
-            }
-            Button("구매 복원") {
-                actions.restorePurchases()
-            }
-            .buttonStyle(.link)
-            .font(.caption)
-            .disabled(model.store.isBusy)
+    private func tipTitle(_ tip: Store.Tip, price: String) -> LocalizedStringKey {
+        switch tip {
+        case .churu: "츄르 한 개 · \(price)"
+        case .churubox: "츄르 한 상자 · \(price)"
         }
-        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private var storeNotice: some View {
         switch model.store.notice {
-        case .pending: noticeText("구매 승인을 기다리고 있어요. 승인되면 바로 데려올게요")
+        case .pending(let productID):
+            if productID == Store.passProductID {
+                noticeText("집사 패스 구매 승인 대기 중")
+            } else if productID == Store.Tip.churu.productID {
+                noticeText("츄르 한 개 후원 승인 대기 중")
+            } else if productID == Store.Tip.churubox.productID {
+                noticeText("츄르 한 상자 후원 승인 대기 중")
+            } else if let character = ButlerCharacter.allCases.first(where: {
+                Store.productID(for: $0) == productID
+            }) {
+                noticeText("\(character.name) 입양 승인 대기 중")
+            }
         case .purchaseFailed: noticeText("구매하지 못했어요. 다시 시도해 주세요")
+        case .restored: noticeText("구매 내역을 복원했어요")
         case .restoreFailed: noticeText("복원하지 못했어요. 다시 시도해 주세요")
         case .nothingToRestore: noticeText("복원할 구매 내역이 없어요")
+        case .thanked: noticeText("츄르 고마워요")
         case nil: EmptyView()
         }
     }
@@ -168,33 +417,38 @@ struct ButlerPanelView: View {
 
     private var characterGrid: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4),
-            spacing: 6
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: Constants.gridSpacing),
+                count: Constants.gridColumns
+            ),
+            spacing: Constants.gridRowSpacing
         ) {
-            ForEach(ButlerCharacter.allCases) { character in
+            ForEach(model.store.availableCharacters) { character in
                 CharacterCell(
                     character: character,
-                    furColor: model.savedColor(for: character),
+                    furColor: character == stageCharacter
+                        ? model.panelColor : model.savedColor(for: character),
                     isSelected: character == model.character,
+                    isPreviewing: model.lockedPreview == .character(character),
                     isLocked: model.isLocked(character)
                 ) {
                     actions.selectCharacter(character)
                 }
+                .padding(.vertical, model.store.supportsPurchases ? 0 : Constants.sectionSpacing)
+                .id(character)
             }
         }
     }
 
-    private var reactionGrid: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3),
-            spacing: 6
-        ) {
+    private var reactionList: some View {
+        VStack(spacing: Constants.reactionSpacing) {
             ForEach(ReactionStyle.allCases) { style in
                 ReactionCell(
                     style: style,
                     character: model.character,
                     furColor: model.furColor,
                     isSelected: style == model.reactionStyle,
+                    isPreviewing: style == previewedReaction,
                     isLocked: model.isLocked(style)
                 ) {
                     actions.previewReaction(style)
@@ -205,8 +459,8 @@ struct ButlerPanelView: View {
 
     private var colorChips: some View {
         HStack(spacing: 10) {
-            ForEach(model.character.art.colors) { color in
-                ColorChip(color: color, isSelected: color == model.furColor) {
+            ForEach(stageCharacter.art.colors) { color in
+                ColorChip(color: color, isSelected: color == model.panelColor) {
                     model.select(color)
                 }
             }
@@ -232,13 +486,32 @@ struct ButlerPanelView: View {
             }
             PanelTile(
                 title: "자동 실행",
-                symbol: isLoginItemEnabled ? "checkmark.circle.fill" : "circle",
+                symbol: loginItem.isEnabled ? "checkmark.circle.fill" : "circle",
                 help: "맥에 로그인하면 노치 집사를 자동으로 실행해요",
-                value: isLoginItemEnabled ? "켜짐" : "꺼짐",
-                isOn: isLoginItemEnabled
+                value: loginItem.needsApproval ? "승인 필요" : (loginItem.isEnabled ? "켜짐" : "꺼짐"),
+                isOn: loginItem.isEnabled
             ) {
-                isLoginItemEnabled = actions.toggleLoginItem()
+                loginItem = actions.toggleLoginItem()
             }
+            .disabled(loginItem.needsApproval)
+            if loginItem.needsApproval || loginItem.hasFailed {
+                VStack(spacing: 4) {
+                    if loginItem.needsApproval {
+                        Text("로그인 항목에서 허용해 주세요")
+                    } else {
+                        Text("자동 실행을 변경하지 못했어요. 다시 시도해 주세요")
+                    }
+                    Button(action: actions.openLoginItems) {
+                        Text("로그인 항목 열기")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.link)
+                }
+                .font(.caption)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
             PanelTile(title: "정보", symbol: "info.circle", help: "노치 집사 정보 보기") {
                 actions.showAbout()
             }
@@ -265,6 +538,20 @@ struct ButlerPanelView: View {
     }
 }
 
+/// 안 보이는 탭도 자리는 차지하되 그리기·클릭·초점·VoiceOver 에서 뺀다.
+private struct TabVisibility: ViewModifier {
+
+    let isVisible: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isVisible ? 1 : 0)
+            .disabled(!isVisible)
+            .allowsHitTesting(isVisible)
+            .accessibilityHidden(!isVisible)
+    }
+}
+
 // MARK: - Stage
 
 /// 작은 메뉴바와 노치 옆에 걸터앉은 캐릭터 미리보기. 실제 노치처럼 깜빡이고 꼬리를 흔든다.
@@ -276,6 +563,7 @@ private struct StageView: View {
     let furColor: FurColor
     /// 있으면 걸터앉은 모습 대신 이 알림 반응을 되풀이해 보여 준다.
     var reaction: ReactionStyle?
+    let showsStillPreview: Bool
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -284,14 +572,15 @@ private struct StageView: View {
     // MARK: - Body
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.12, paused: reduceMotion)) { timeline in
+        let paused = reduceMotion || showsStillPreview
+        TimelineView(.animation(minimumInterval: 0.12, paused: paused)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             let elapsed = timeline.date.timeIntervalSince(startedAt)
             Canvas { context, size in
                 if let reaction {
                     draw(reaction, in: &context, size: size, elapsed: elapsed)
                 } else {
-                    draw(in: &context, size: size, time: reduceMotion ? 0 : time)
+                    draw(in: &context, size: size, time: paused ? 0 : time)
                 }
             }
         }
@@ -360,7 +649,7 @@ private struct StageView: View {
             layout: layout
         )
         // 동작 줄이기면 대표 순간 한 장면만 보여 준다.
-        let moment = reduceMotion
+        let moment = reduceMotion || showsStillPreview
             ? reaction.previewMoment
             : elapsed.truncatingRemainder(dividingBy: ButlerStateMachine.peekDuration)
         scene.draw(
@@ -421,6 +710,7 @@ private struct CharacterCell: View {
     let character: ButlerCharacter
     let furColor: FurColor
     let isSelected: Bool
+    let isPreviewing: Bool
     let isLocked: Bool
     let action: () -> Void
 
@@ -430,7 +720,7 @@ private struct CharacterCell: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            VStack(spacing: 2) {
                 Canvas { context, _ in
                     let face = PixelSprite.face(
                         character.art, eyes: .open(look: 0), mouthOpen: false
@@ -443,16 +733,16 @@ private struct CharacterCell: View {
                     width: CGFloat(PixelSprite.headWidth) * Constants.facePixel,
                     height: CGFloat(PixelSprite.headHeight) * Constants.facePixel
                 )
+                .offset(x: isLocked ? -2 : 0)
                 Text(character.name)
                     .font(.caption)
                     .fixedSize()
             }
-            .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
+            .frame(height: Constants.cellHeight)
             .background(background, in: .rect(cornerRadius: 10))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2)
+                SelectionBorder(isSelected: isSelected, isPreviewing: isPreviewing)
             }
             .overlay(alignment: .topTrailing) {
                 if isLocked {
@@ -465,6 +755,7 @@ private struct CharacterCell: View {
         .onHover { isHovering = $0 }
         .help(Text(verbatim: "\(character.name) — \(character.introduction)"))
         .accessibilityLabel(isLocked ? Text("\(character.name), 잠김") : Text(character.name))
+        .accessibilityValue(isPreviewing ? Text("미리보기") : Text(""))
         .accessibilityHint(
             isLocked
                 ? Text("\(character.introduction). 누르면 미리보기를 보여 줘요")
@@ -486,7 +777,7 @@ private struct CharacterCell: View {
 
 // MARK: - Reaction Cell
 
-/// 알림 반응 고르기 칸. 작은 노치 아래에 그 반응의 대표 순간을 실제 노치와 같은 그리기로 보여 준다.
+/// 알림 반응 고르기 줄. 작은 노치 아래에 대표 순간을 실제 노치와 같은 그리기로 보여 주고, 옆에 이름과 설명을 둔다.
 private struct ReactionCell: View {
 
     // MARK: - Property
@@ -495,6 +786,7 @@ private struct ReactionCell: View {
     let character: ButlerCharacter
     let furColor: FurColor
     let isSelected: Bool
+    let isPreviewing: Bool
     let isLocked: Bool
     let action: () -> Void
 
@@ -504,23 +796,30 @@ private struct ReactionCell: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Canvas { context, _ in
                     draw(in: &context)
                 }
                 .frame(width: Constants.reactionWidth, height: Constants.reactionHeight)
-                Text(style.title)
-                    .font(.caption)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(style.title)
+                        .font(.caption.weight(.semibold))
+                    Text(style.summary)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity)
+            .padding(.vertical, 2)
+            .padding(.leading, 2)
+            // 자물쇠가 글자를 가리지 않는 자리
+            .padding(.trailing, 16)
+            .frame(minHeight: Constants.reactionHeight + 6)
             .background(background, in: .rect(cornerRadius: 10))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2)
+                SelectionBorder(isSelected: isSelected, isPreviewing: isPreviewing)
             }
             .overlay(alignment: .topTrailing) {
                 if isLocked {
@@ -533,6 +832,7 @@ private struct ReactionCell: View {
         .onHover { isHovering = $0 }
         .help(style.summary)
         .accessibilityLabel(isLocked ? Text("\(style.title), 잠김") : Text(style.title))
+        .accessibilityValue(isPreviewing ? Text("미리보기") : Text(""))
         .accessibilityHint(
             isLocked
                 ? Text("\(style.summary). 누르면 미리보기를 보여 줘요")
@@ -593,6 +893,20 @@ private struct ReactionCell: View {
     }
 }
 
+/// 적용 중인 항목은 실선, 미리 보는 항목은 점선이다.
+private struct SelectionBorder: View {
+    let isSelected: Bool
+    let isPreviewing: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(
+                isSelected || isPreviewing ? Color.accentColor : .clear,
+                style: StrokeStyle(lineWidth: 2, dash: isPreviewing ? [4, 3] : [])
+            )
+    }
+}
+
 // MARK: - Lock
 
 /// 잠긴 칸 모서리의 작은 자물쇠. 상태는 칸의 VoiceOver 라벨이 읽는다.
@@ -602,9 +916,8 @@ private struct LockBadge: View {
         Image(systemName: "lock.fill")
             .font(.system(size: 8, weight: .bold))
             .foregroundStyle(.secondary)
-            .padding(3)
-            .background(.regularMaterial, in: .circle)
-            .padding(2)
+            .padding(.trailing, 4)
+            .padding(.top, 5)
             .accessibilityHidden(true)
     }
 }
@@ -698,7 +1011,8 @@ private struct PanelTile: View {
                     Text(value)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-                        .fixedSize()
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
@@ -707,7 +1021,6 @@ private struct PanelTile: View {
             .frame(maxWidth: .infinity, minHeight: Constants.tileMinHeight)
             .background(background, in: .rect(cornerRadius: Constants.tileRadius))
             .contentShape(.rect(cornerRadius: Constants.tileRadius))
-            .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
@@ -742,7 +1055,14 @@ fileprivate enum Constants {
     static let notchWidth: CGFloat = 96
     /// 반응 미리보기 한 칸. 내민 머리까지 무대 높이에 들어가야 해서 걸터앉은 모습(3pt)보다 작다.
     static let previewPixel: CGFloat = 2
-    static let facePixel: CGFloat = 3
+    static let facePixel: CGFloat = 2
+    static let gridColumns = 4
+    static let gridSpacing: CGFloat = 6
+    static let gridRowSpacing: CGFloat = 4
+    static let cellHeight: CGFloat = 56
+    static let gridHeight: CGFloat = 3 * (cellHeight + gridRowSpacing) + 22
+    static let closeSize: CGFloat = 20
+    static let reactionSpacing: CGFloat = 4
     static let chipSize: CGFloat = 22
     static let reactionWidth: CGFloat = 72
     static let reactionHeight: CGFloat = 40

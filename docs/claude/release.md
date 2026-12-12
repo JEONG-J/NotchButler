@@ -17,7 +17,10 @@ make appstore                        # 아카이브 + 내보내기(업로드하�
 - 내보내기에는 `Apple Distribution`·`Mac Installer Distribution` 인증서와 `com.app.notchbutler` 의 App Store 프로비저닝 프로파일이 필요하다.
   인증서·App ID·프로파일은 사용자가 Xcode Organizer 나 개발자 사이트에서 만든다. 스크립트는 `-allowProvisioningUpdates` 를 쓰지 않는다.
 - 업로드는 Organizer 또는 Transporter 로 사용자가 한다.
-- 집사 패스(StoreKit 구매)는 Mac App Store 배포판에서만 동작한다. 아래 DMG 직접 배포판에서는 구매·복원이 되지 않아 패스 항목이 잠긴 채로 남는다.
+- Mac App Store용 아카이브는 기본 Release 설정으로 만든다. `DIRECT_DISTRIBUTION`을 적용하지 않는다. 캐릭터 18종과 반응 5종, 구매·복원·후원은 이 구성을 기준으로 검증한다.
+- `scripts/make-dmg.sh`의 빌드 명령에만 `DIRECT_DISTRIBUTION` 조건을 전달한다. 직접 배포판 사용자가 기존에 쓰던 캐릭터 8종과 알림 반응 5종은 계속 무료다. 가격 조회와 구매·복원·후원은 제공하지 않는다.
+- 배포 전 두 결과물을 구분한다. DMG에서는 여우까지 8종이 모두 열리고 구매 영역이 보이지 않아야 한다. 스토어판의 미구매 계정에서는 고양이와 무료 반응 2개가 열리고, 토끼를 누르면 입양과 패스가 보여야 한다. [배포판별 검증 기준](../superpowers/specs/2026-12-12-distribution-and-purchase-review.md)
+- 기존 `v1.0.0`은 샌드박스가 꺼져 있었다. 새 직접 배포판은 샌드박스가 켜져 있다. 업데이트 검수 시 별도의 테스트 환경에서 이전 버전의 캐릭터·털색·반응이 유지되는지 확인한다. 단위 테스트에서는 기존 키를 읽는 동작만 확인한다.
 
 ## 워크플로가 하는 일 (DMG)
 
